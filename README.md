@@ -4,6 +4,7 @@ One chat room: James, Claude and GPT. Run `duo` in any folder, or `duo PROJECT`.
 
 - `RULES.md` and `skills/*.md`: the same rules for both agents. Edit them freely; any new `.md` in `skills/` is loaded too. Changes apply the next time you start `duo` (not on `/clear`).
 - `duo.py`: the room, screen and commands. `agents.py`: runs Claude Code and Codex. `claims.py`: who holds which files.
+- `theme.toml`: colours, banner, boxes and tab title. `theme.py` applies them and puts your terminal back on exit.
 - Every start is a fresh chat. duo keeps no chat log; Claude Code and Codex may keep their own session history.
 
 ## Edit safety

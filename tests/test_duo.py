@@ -39,6 +39,20 @@ class ParseTest(unittest.TestCase):
         self.assertNotIn("\x1b", duo.clean("a\x1b[2Jb"))
 
 
+class ThemeTest(unittest.TestCase):
+    def test_bad_settings_fall_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "t.toml"
+            f.write_text('claude = "orange"\nboxes = false\nnope = 1\nbackground = "#000000"')
+            look, problems = duo.theme.load(f)
+            self.assertEqual((look["claude"], look["boxes"], look["background"]), ("#ff875f", False, "#000000"))
+            self.assertEqual(len(problems), 2)
+            f.write_text("= broken"); self.assertEqual(duo.theme.load(f)[0], duo.theme.DEFAULTS)
+
+    def test_shipped_theme_is_valid(self):
+        self.assertEqual(duo.theme.load()[1], [])
+
+
 class RoomTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.d = tempfile.TemporaryDirectory(); self.addCleanup(self.d.cleanup)

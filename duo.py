@@ -3,6 +3,7 @@ import asyncio
 import io
 import os
 import re
+import signal
 import sys
 import time
 from pathlib import Path
@@ -11,17 +12,30 @@ from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.patch_stdout import patch_stdout
+from prompt_toolkit.styles import Style
+from rich import box
 from rich.align import Align
 from rich.console import Console, Group
 from rich.markdown import Markdown
 from rich.padding import Padding
+from rich.panel import Panel
 from rich.text import Text
+from rich.theme import Theme
 
+import theme
 from agents import GPT, AgentError, Claude
 from claims import Claims, grantable, inside, norm, sensitive
 
 HERE = Path(__file__).resolve().parent
-COLOR = {"Claude": "color(209)", "GPT": "color(79)", "James": "color(111)"}
+LOOK, LOOK_PROBLEMS = theme.load()
+STYLES = Theme({"dim": LOOK["quiet"], "markdown.code": f"bold {LOOK['question']}",
+                "markdown.block_quote": LOOK["quiet"]})
+LOGO = """\
+     _
+  __| |_   _  ___
+ / _` | | | |/ _ \\
+| (_| | |_| | (_) |
+ \\__,_|\\__,_|\\___/"""
 HELP = """\
 just type          both reply
 @claude / @gpt     only that one replies
@@ -85,7 +99,8 @@ def find_project(name):
 
 
 class Room:
-    def __init__(self, cwd):
+    def __init__(self, cwd, window=None):
+        self.window = window
         self.log = []  # (speaker, text, only-for or None)
         self.claims = Claims()
         self.turns = 2
@@ -102,21 +117,35 @@ class Room:
 
     # ---- screen
 
-    def show(self, *items):
-        width = os.get_terminal_size().columns if sys.stdout.isatty() else 100
-        con = Console(file=io.StringIO(), force_terminal=True, color_system="256", width=width, highlight=False)
-        con.print(*items)
-        print(con.file.getvalue(), end="", flush=True)
+    @staticmethod
+    def width():
+        return os.get_terminal_size().columns if sys.stdout.isatty() else 100
+
+    @staticmethod
+    def render(item, width):
+        con = Console(file=io.StringIO(), force_terminal=True, color_system="256", width=width, highlight=False,
+                      theme=STYLES)
+        con.print(item)
+        return con.file.getvalue()
+
+    def show(self, item):
+        print(self.render(item, self.width()), end="", flush=True)
 
     def bubble(self, who, body):
-        width = os.get_terminal_size().columns if sys.stdout.isatty() else 100
-        w = max(30, int(width * 0.62))
-        gap = max(0, width - w)
-        head = Text(who, style=f"bold {COLOR[who]}")
-        if who == "GPT":
-            self.show(Group(Align.right(head), Padding(body, (0, 0, 1, gap))))
-        else:
-            self.show(Group(head, Padding(body, (0, gap, 1, 0))))
+        width = self.width()
+        w = min(width, max(30, int(width * 0.62)))
+        colour, right = LOOK[who.lower()], who == "GPT"
+        if LOOK["boxes"]:
+            lines = Text.from_ansi(self.render(body, w - 4)).plain.splitlines()
+            fit = max([len(who) + 2] + [Text(x.rstrip()).cell_len for x in lines])  # short message, small box
+            item = Panel(body, box=box.ROUNDED, border_style=colour, padding=(0, 1), width=min(w, fit + 4),
+                         title=Text(who, style=f"bold {colour}"), title_align="right" if right else "left")
+            self.show(Align.right(item) if right else item)
+            return
+        gap = width - w
+        head = Text(who, style=f"bold {colour}")
+        self.show(Group(Align.right(head) if right else head,
+                        Padding(body, (0, 0, 1, gap) if right else (0, gap, 1, 0))))
 
     def note(self, text, style="dim"):
         self.show(Align.center(Text(clean(text), style=style)))
@@ -126,22 +155,23 @@ class Room:
 
     def toolbar(self):
         spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.time() * 5) % 10]
-        width = os.get_terminal_size().columns
+        width = self.width()
         half = width // 2 - 1
 
         def cell(a):
             s = self.status.get(a.name)
             waiting = any(q["agent"] is a for q in self.asks)
-            t = f"{a.name}: " + ("waiting for you" if waiting else f"{spin} {s}" if s else "ready")
+            t = f" {a.name}{f' ({a.model})' if a.model else ''}: " + ("waiting for you" if waiting else f"{spin} {s}" if s else "ready")
+            t += " "
             return t if len(t) <= half else t[: half - 1] + "…"
         l, r = cell(self.agents["claude"]), cell(self.agents["gpt"])
         return l + " " * max(1, width - len(l) - len(r)) + r
 
     def prompt(self):
         if not self.asks:
-            return ANSI("\x1b[38;5;111m> \x1b[0m")
+            return ANSI(f"{theme.ansi(LOOK['james'])}> \x1b[0m")
         q = self.asks[0]
-        return ANSI(f"\x1b[1;33m{q['agent'].name}: {q['keys']} > \x1b[0m")
+        return ANSI(f"\x1b[1m{theme.ansi(LOOK['question'])}{q['agent'].name}: {q['keys']} > \x1b[0m")
 
     # ---- permission
 
@@ -218,7 +248,7 @@ class Room:
             c = self.claims.conflict(agent.name, p)
             if c:
                 self.note(f"Blocked: {agent.name} tried to edit {short(p)}, but {c[0]} holds {short(c[1])}. "
-                          f"/release {c[0].lower()} frees it.", "yellow")
+                          f"/release {c[0].lower()} frees it.", LOOK["question"])
                 return f"Blocked: {c[0]} holds {c[1]}. Don't work around this. Tell James in the chat."
         return None
 
@@ -227,17 +257,18 @@ class Room:
         lines = clean(q["detail"]).splitlines()
         if not q["whole"] and len(lines) > 24:  # commands are always shown in full
             lines = lines[:24] + [f"... {len(lines) - 24} more lines not shown"]
-        body = Text(clean(q["title"]) + "\n", style="bold yellow")
+        body = Text(clean(q["title"]) + "\n", style=f"bold {LOOK['question']}")
         for x in lines:
-            body.append(x + "\n", style="green" if x[:1] == "+" else "red" if x[:1] == "-" else "not bold default")
-        self.show(body)
+            body.append(x + "\n", style="not bold #87d787" if x[:1] == "+" else "not bold #ff8f85" if x[:1] == "-" else f"not bold {LOOK['text']}")
+        body.rstrip()
+        self.show(Panel(body, box=box.ROUNDED, border_style=LOOK["question"], padding=(0, 1), expand=False))
 
     # ---- talking
 
     def post(self, who, text, only=None):
         self.log.append((who, text, only))
         text = clean(text)
-        self.bubble(who, Text(text) if who == "James" else Markdown(text, hyperlinks=False))
+        self.bubble(who, Text(text) if who == "James" else Markdown(text, hyperlinks=False, code_theme="ansi_dark"))
 
     async def turn(self, key, extra="", gen=None):
         """Give one agent everything it hasn't seen, then post its reply."""
@@ -256,7 +287,7 @@ class Room:
             try:
                 reply = await a.ask(text.strip())
             except (AgentError, OSError) as e:
-                self.note(f"{a.name} {e}", "red")
+                self.note(f"{a.name} {e}", "#ff8f85")
                 if not a.proc:
                     self.seen[key] = 0  # it restarts with nothing, so send the chat again
                 return ""
@@ -328,11 +359,11 @@ class Room:
             for label, pct, reset in use or []:
                 n = round(min(pct, 100) / 10)
                 t.append(f"{label:<8}{'█' * n}{'░' * (10 - n)} {pct:.0f}% used", style="not bold default")
-                t.append(f"  resets {reset:%a %H:%M}\n" if reset else "\n", style="not bold dim")
+                t.append(f"  resets {reset:%a %H:%M}\n" if reset else "\n", style=f"not bold {LOOK['quiet']}")
             if err or not use:
-                t.append(f"usage not available {err}\n", style="not bold dim")
+                t.append(f"usage not available {err}\n", style=f"not bold {LOOK['quiet']}")
             names = ", ".join(m for m, _ in a.models if m)
-            t.append(f"can switch to: {names}", style="not bold dim")
+            t.append(f"can switch to: {names}", style=f"not bold {LOOK['quiet']}")
             self.bubble(a.name, t)
 
     async def command(self, line):
@@ -384,6 +415,7 @@ class Room:
             for k in keys:
                 self.agents[k].cwd = path
             self.note(f"{' and '.join(self.agents[k].name for k in keys)} now in {short(path)}")
+            self.retitle()
         elif cmd == "/areas":
             rows = [f"{a}: {short(p)}{'/ (whole folder)' if k == 'folder' else ''}"
                     for a, x in self.claims.held.items() for p, k in x.items()]
@@ -403,7 +435,7 @@ class Room:
         try:
             await coro
         except (AgentError, OSError) as e:
-            self.note(f"Problem: {e}", "red")
+            self.note(f"Problem: {e}", "#ff8f85")
 
     def go(self, coro):
         t = asyncio.ensure_future(self.safely(coro))
@@ -411,7 +443,21 @@ class Room:
         t.add_done_callback(self.jobs.discard)
 
     def header(self):
-        self.note(f"duo · {short(self.agents['claude'].cwd)} · /help")
+        if LOOK["banner"]:
+            logo = Text(LOGO, style=f"bold {LOOK['gpt']}", no_wrap=True)
+            self.show(Padding(Align.center(logo), (0, 0, 1, 0)))
+        self.note(f"{self.where()} · /help")
+        for p in LOOK_PROBLEMS:
+            self.note(p, LOOK["question"])
+        self.retitle()
+
+    def where(self):
+        return " | ".join(dict.fromkeys(short(a.cwd) for a in self.agents.values()))
+
+    def retitle(self):
+        if self.window:
+            names = dict.fromkeys(os.path.basename(short(a.cwd)) for a in self.agents.values())
+            self.window.title(clean("duo · " + " | ".join(names)).replace("\n", " "))
 
     def line(self, text):
         """One line from James. Returns False to leave."""
@@ -439,7 +485,8 @@ class Room:
 
     async def run(self):
         session = PromptSession(completer=WordCompleter(COMMANDS, sentence=True), complete_while_typing=False,
-                                erase_when_done=True, refresh_interval=0.2, bottom_toolbar=self.toolbar)
+                                erase_when_done=True, refresh_interval=0.2, bottom_toolbar=self.toolbar,
+                                style=Style.from_dict({"bottom-toolbar": f"noreverse {LOOK['text']} bg:{LOOK['bar']}"}))
         with patch_stdout(raw=True):
             self.header()
             self.go(self.hello())
@@ -473,8 +520,10 @@ def main():
             sys.exit(f"duo: no folder found for '{sys.argv[1]}'")
 
     async def start():
-        await Room(cwd).run()
-    asyncio.run(start())
+        await Room(cwd, window).run()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so the colours are put back
+    with theme.Window(LOOK) as window:
+        asyncio.run(start())
 
 
 if __name__ == "__main__":

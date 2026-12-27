@@ -1,0 +1,17 @@
+# How duo looks. Change anything, then start duo again.
+# Colours are "#rrggbb". Your normal terminal colours come back when you leave.
+
+background = "#0b2416"   # dark green
+text       = "#d8e8dc"
+quiet      = "#8fae9a"   # notes and small print
+bar        = "#143a25"   # status bar at the bottom
+question   = "#ffd75f"   # when an agent needs your yes or no
+
+claude     = "#ff875f"
+gpt        = "#5fd7af"
+james      = "#87afff"
+
+window_colours = true    # false keeps your own background and text colour
+banner         = true
+tab_title      = true
+boxes          = true    # false shows messages without a box

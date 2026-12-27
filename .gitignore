@@ -8,6 +8,8 @@
 !/duo.py
 !/agents.py
 !/claims.py
+!/theme.py
+!/theme.toml
 !/bin/
 /bin/*
 !/bin/duo
