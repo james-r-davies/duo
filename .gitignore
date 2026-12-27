@@ -1,0 +1,24 @@
+# Ignore everything, then allow only the project itself.
+# Chats, keys and notes can't be added by accident. A new file needs a line here.
+/*
+!/.gitignore
+!/README.md
+!/RULES.md
+!/requirements.txt
+!/duo.py
+!/agents.py
+!/claims.py
+!/bin/
+/bin/*
+!/bin/duo
+!/skills/
+/skills/*
+!/skills/hello.md
+!/skills/talk.md
+!/skills/edit-safely.md
+!/tests/
+/tests/*
+!/tests/test_duo.py
+!/.githooks/
+/.githooks/*
+!/.githooks/pre-commit

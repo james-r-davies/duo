@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuses files that aren't on the .gitignore allowlist, and anything that looks like a key.
+bad=$(git diff --cached --name-only --diff-filter=d | git check-ignore --no-index --stdin)
+if [ -n "$bad" ]; then
+  echo "Commit refused. Not on the project file list in .gitignore:"; echo "$bad"; exit 1
+fi
+keys='sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[a-z]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.|-----BEGIN [A-Z ]*PRIVATE KEY|(api[_-]?key|secret|token|password)["'\'' ]*[:=]["'\'' ]*[A-Za-z0-9_-]{16,}|/Users/[a-z]'
+if git diff --cached -U0 --no-color | grep '^+' | grep -qiE -e "$keys"; then
+  echo "Commit refused. Something staged looks like a key, password or personal path. Check: git diff --cached"; exit 1
+fi
