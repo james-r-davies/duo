@@ -19,6 +19,7 @@ class Agent:
     def __init__(self, cwd, rules, approve, on_status):
         self.cwd, self.rules, self.approve, self.on_status = cwd, rules, approve, on_status
         self.proc = None
+        self.ended = 0  # sessions lost so far; each one takes the agent's memory of the chat with it
         self.model = None
         self.models = []
         self.busy = False
@@ -59,6 +60,7 @@ class Agent:
                 self.errors.append(f"{type(e).__name__}: {e}")
         if self.proc is proc:
             self.proc = None
+            self.ended += 1
             err = AgentError("stopped unexpectedly. " + (self.errors[-1] if self.errors else ""))
             for f in [self.turn, *self.replies.values()]:
                 if f and not f.done():
@@ -112,6 +114,7 @@ class Agent:
 
     async def close(self):
         proc, self.proc = self.proc, None
+        self.ended += bool(proc)
         if proc and proc.returncode is None:
             proc.stdin.close()
             try:

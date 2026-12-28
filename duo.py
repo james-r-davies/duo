@@ -8,15 +8,21 @@ import sys
 import time
 from pathlib import Path
 
-from prompt_toolkit import PromptSession
+from prompt_toolkit import Application
+from prompt_toolkit.application import get_app
 from prompt_toolkit.completion import WordCompleter
-from prompt_toolkit.formatted_text import ANSI
-from prompt_toolkit.patch_stdout import patch_stdout
+from prompt_toolkit.formatted_text import ANSI, to_formatted_text
+from prompt_toolkit.history import InMemoryHistory
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.layout import Dimension, Float, FloatContainer, HSplit, Layout, Window
+from prompt_toolkit.layout.menus import CompletionsMenu
+from prompt_toolkit.layout.controls import FormattedTextControl, UIContent, UIControl
 from prompt_toolkit.styles import Style
+from prompt_toolkit.widgets import TextArea
 from rich import box
 from rich.align import Align
 from rich.console import Console, Group
-from rich.markdown import Markdown
+from rich.markdown import Markdown, TableElement
 from rich.padding import Padding
 from rich.panel import Panel
 from rich.text import Text
@@ -39,7 +45,7 @@ LOGO = """\
 HELP = """\
 just type          both reply
 @claude / @gpt     only that one replies
-/talk TOPIC        they discuss it, 2 turns each
+/talk TOPIC        both answer blind, then discuss it, 2 turns each
 /talk long TOPIC   6 turns each   (or a number: /talk 10 TOPIC)
 /turns N           how many times they may answer each other after a normal message (now {turns})
 /models            models and usage
@@ -48,6 +54,7 @@ just type          both reply
 /areas             who holds which files
 /release claude    free the files an agent holds   (or gpt, or all)
 /stop              stop them both   (or Ctrl-C)
+PgUp / PgDn        scroll chat   (also Ctrl-B / Ctrl-F)
 /clear             wipe the chat and start fresh
 /quit              leave   (or Ctrl-D)"""
 COMMANDS = ["/talk", "/turns", "/models", "/model", "/project", "/areas", "/release", "/stop", "/clear",
@@ -98,9 +105,61 @@ def find_project(name):
     return None
 
 
+class ChatTable(TableElement):
+    """Use labelled rows when columns would only fit a few letters each."""
+    def __rich_console__(self, console, options):
+        headers = self.header.row.cells if self.header and self.header.row else []
+        if not headers or not self.body or not self.body.rows or options.max_width >= len(headers) * 13:
+            yield from super().__rich_console__(console, options)
+            return
+        for i, row in enumerate(self.body.rows):
+            if i:
+                yield Text("")
+            for header, cell in zip(headers, row.cells):
+                yield Text.assemble((header.content.plain + ": ", "bold"), cell.content)
+
+
+class ChatMarkdown(Markdown):
+    elements = dict(Markdown.elements, table_open=ChatTable)
+
+
+class Transcript(UIControl):
+    """Keep the original items. Reflow only the visible tail when the window changes."""
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.items = []
+        self.cache = {}
+        self.width = self.offset = 0
+        self.page = 1
+
+    def create_content(self, width, height):
+        width = max(1, width)
+        if width != self.width:
+            self.width = width
+            self.cache.clear()
+        self.page = max(1, height - 1)
+        lines = []
+        for i in reversed(range(len(self.items))):
+            if i not in self.cache:
+                item = self.items[i]
+                if callable(item):
+                    item = item(width)
+                self.cache[i] = Room.render(item, width).splitlines()
+            lines.extend(reversed(self.cache[i]))
+            if len(lines) >= height + self.offset:
+                break
+        self.offset = min(self.offset, max(0, len(lines) - height))
+        visible = lines[self.offset:self.offset + height][::-1]
+        rows = [to_formatted_text(ANSI(line)) for line in visible]
+        return UIContent(get_line=lambda i: rows[i], line_count=len(rows), show_cursor=False)
+
+
 class Room:
     def __init__(self, cwd, window=None):
         self.window = window
+        self.screen = Transcript()
         self.log = []  # (speaker, text, only-for or None)
         self.claims = Claims()
         self.turns = 2
@@ -112,40 +171,44 @@ class Room:
         self.agents = {
             "claude": Claude(cwd, load_rules("Claude", "GPT"), self.approve, self.set_status),
             "gpt": GPT(cwd, load_rules("GPT", "Claude"), self.approve, self.set_status)}
-        self.seen = dict.fromkeys(self.agents, 0)
+        self.seen = {k: set() for k in self.agents}  # positions in the log each agent has been sent
+        self.session = dict.fromkeys(self.agents, 0)  # which of its sessions they were sent to
         self.locks = {k: asyncio.Lock() for k in self.agents}
 
     # ---- screen
 
     @staticmethod
-    def width():
-        return os.get_terminal_size().columns if sys.stdout.isatty() else 100
-
-    @staticmethod
     def render(item, width):
         con = Console(file=io.StringIO(), force_terminal=True, color_system="256", width=width, highlight=False,
-                      theme=STYLES)
+                      height=25, theme=STYLES)  # pin both dimensions so TERM=dumb doesn't force 80 columns
         con.print(item)
         return con.file.getvalue()
 
     def show(self, item):
-        print(self.render(item, self.width()), end="", flush=True)
+        self.screen.items.append(item)
+        self.screen.offset = 0
 
     def bubble(self, who, body):
-        width = self.width()
-        w = min(width, max(30, int(width * 0.62)))
+        self.show(lambda width: self.layout_bubble(who, body, width))
+
+    def layout_bubble(self, who, body, width):
+        w = min(width, max(80, int(width * 0.62)))
         colour, right = LOOK[who.lower()], who == "GPT"
+        if width < 16:
+            return Group(Text(who, style=f"bold {colour}"),
+                         Text(body.markup) if isinstance(body, Markdown) else body)
         if LOOK["boxes"]:
             lines = Text.from_ansi(self.render(body, w - 4)).plain.splitlines()
             fit = max([len(who) + 2] + [Text(x.rstrip()).cell_len for x in lines])  # short message, small box
+            if isinstance(body, Markdown) and any(t.type == "table_open" for t in body.parsed):
+                fit = w - 4  # keep the same column layout on the second pass
             item = Panel(body, box=box.ROUNDED, border_style=colour, padding=(0, 1), width=min(w, fit + 4),
                          title=Text(who, style=f"bold {colour}"), title_align="right" if right else "left")
-            self.show(Align.right(item) if right else item)
-            return
+            return Align.right(item) if right else item
         gap = width - w
         head = Text(who, style=f"bold {colour}")
-        self.show(Group(Align.right(head) if right else head,
-                        Padding(body, (0, 0, 1, gap) if right else (0, gap, 1, 0))))
+        return Group(Align.right(head) if right else head,
+                     Padding(body, (0, 0, 1, gap) if right else (0, gap, 1, 0)))
 
     def note(self, text, style="dim"):
         self.show(Align.center(Text(clean(text), style=style)))
@@ -155,17 +218,20 @@ class Room:
 
     def toolbar(self):
         spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.time() * 5) % 10]
-        width = self.width()
-        half = width // 2 - 1
+        width = get_app().output.get_size().columns
+        half = max(1, width // 2 - 1)
 
         def cell(a):
             s = self.status.get(a.name)
             waiting = any(q["agent"] is a for q in self.asks)
-            t = f" {a.name}{f' ({a.model})' if a.model else ''}: " + ("waiting for you" if waiting else f"{spin} {s}" if s else "ready")
-            t += " "
-            return t if len(t) <= half else t[: half - 1] + "…"
+            name = a.name if half >= 14 else a.name[0]
+            model = f" ({a.model})" if a.model and len(a.model) + 22 <= half else ""
+            state = "waiting for you" if waiting else f"{spin} {s}" if s else "ready"
+            label = Text(f" {name}{model}: {state} " if half >= 6 else name)
+            label.truncate(half, overflow="ellipsis")
+            return label
         l, r = cell(self.agents["claude"]), cell(self.agents["gpt"])
-        return l + " " * max(1, width - len(l) - len(r)) + r
+        return l.plain + " " * max(0, width - l.cell_len - r.cell_len) + r.plain
 
     def prompt(self):
         if not self.asks:
@@ -261,37 +327,42 @@ class Room:
         for x in lines:
             body.append(x + "\n", style="not bold #87d787" if x[:1] == "+" else "not bold #ff8f85" if x[:1] == "-" else f"not bold {LOOK['text']}")
         body.rstrip()
-        self.show(Panel(body, box=box.ROUNDED, border_style=LOOK["question"], padding=(0, 1), expand=False))
+        self.show(lambda width: body if width < 16 else Panel(
+            body, box=box.ROUNDED, border_style=LOOK["question"], padding=(0, 1), expand=False))
 
     # ---- talking
 
     def post(self, who, text, only=None):
         self.log.append((who, text, only))
         text = clean(text)
-        self.bubble(who, Text(text) if who == "James" else Markdown(text, hyperlinks=False, code_theme="ansi_dark"))
+        self.bubble(who, Text(text) if who == "James" else ChatMarkdown(text, hyperlinks=False, code_theme="ansi_dark"))
 
-    async def turn(self, key, extra="", gen=None):
-        """Give one agent everything it hasn't seen, then post its reply."""
+    async def turn(self, key, extra="", gen=None, to=None, queued=None):
+        """Give one agent what it hasn't seen, then post its reply. to: whose message this turn answers.
+        It gets everything said before this turn was queued, plus anything James said since. The other agent's
+        later messages wait for the next turn, so a reply can't lean on the other's answer."""
         a = self.agents[key]
         gen = self.stops if gen is None else gen
+        queued = len(self.log) if queued is None else queued  # passed in when both start together
         async with self.locks[key]:
             if gen != self.stops:
                 return ""
-            new = [(w, t, o) for w, t, o in self.log[self.seen[key]:][-60:] if w != a.name or self.seen[key] == 0]
-            if not new and not extra:
+            if self.session[key] != a.ended:  # it restarted and remembers nothing, so send the chat again
+                self.session[key], self.seen[key] = a.ended, set()
+            seen = self.seen[key]
+            new = [i for i, (w, _, _) in enumerate(self.log)
+                   if i not in seen and (i < queued or w == "James") and (w != a.name or not seen)]
+            if not extra and not any(to in (None, self.log[i][0]) for i in new):
                 return ""  # already answered as part of an earlier turn
-            text = "\n\n".join(f"[{w}{f' to {o} only' if o else ''}]\n{t}" for w, t, o in new)
+            text = "\n\n".join(f"[{w}{f' to {o} only' if o else ''}]\n{t}" for w, t, o in (self.log[i] for i in new[-60:]))
             if extra:
                 text += f"\n\n[room]\n{extra}"
-            mark = len(self.log)
             try:
                 reply = await a.ask(text.strip())
             except (AgentError, OSError) as e:
                 self.note(f"{a.name} {e}", "#ff8f85")
-                if not a.proc:
-                    self.seen[key] = 0  # it restarts with nothing, so send the chat again
                 return ""
-            self.seen[key] = mark
+            self.seen[key].update(new)
             if gen != self.stops:
                 return ""
             shown = re.sub(r"\s*\[DONE\]\s*$", "", reply)
@@ -300,22 +371,26 @@ class Room:
             return reply
 
     async def converse(self, keys):
-        gen = self.stops
-        replies = await asyncio.gather(*(self.turn(k, gen=gen) for k in keys))
+        gen, now = self.stops, len(self.log)
+        replies = await asyncio.gather(*(self.turn(k, gen=gen, to="James", queued=now) for k in keys))
         queue = [self.other(k) for k, r in zip(keys, replies) if mentions(r, self.other(k))]
         for _ in range(self.turns):
             if not queue or gen != self.stops:
                 break
             k = queue.pop(0)
-            if mentions(await self.turn(k, gen=gen), self.other(k)):
+            if mentions(await self.turn(k, gen=gen, to=self.agents[self.other(k)].name), self.other(k)):
                 queue.append(self.other(k))
 
     async def discuss(self, n, topic):
-        gen, done = self.stops, set()
-        for i in range(n * 2):
+        gen, now, done = self.stops, len(self.log), set()
+        head = "Discussion between the two of you. Your turns left, with this one: "
+        opening = f"{head}{n}. This is your blind opening: the other agent is answering too and neither sees the other's yet.\nTopic: {topic}"
+        # A [DONE] here doesn't count: nobody can be finished before reading the other's answer.
+        if not all(await asyncio.gather(*(self.turn(k, opening, gen, queued=now) for k in self.agents))):
+            return
+        for i in range(2, n * 2):
             k = ("claude", "gpt")[i % 2]
-            left = n - i // 2
-            r = await self.turn(k, f"Discussion between the two of you. Your turns left, with this one: {left}.", gen)
+            r = await self.turn(k, f"{head}{n - i // 2}.", gen)
             if gen != self.stops or not r:
                 return
             done = done | {k} if r.rstrip().endswith("[DONE]") else set()
@@ -339,7 +414,7 @@ class Room:
         for k in keys:
             async with self.locks[k]:
                 await self.agents[k].close()
-                self.seen[k] = 0
+                self.seen[k] = set()
                 self.claims.release(self.agents[k].name)
 
     async def hello(self):
@@ -378,7 +453,7 @@ class Room:
             await self.restart(self.agents)
             self.log.clear()
             self.trusted.clear()
-            print("\x1b[2J\x1b[3J\x1b[H", end="", flush=True)
+            self.screen.clear()
             self.header()
             await self.hello()
         elif cmd == "/models":
@@ -444,8 +519,8 @@ class Room:
 
     def header(self):
         if LOOK["banner"]:
-            logo = Text(LOGO, style=f"bold {LOOK['gpt']}", no_wrap=True)
-            self.show(Padding(Align.center(logo), (0, 0, 1, 0)))
+            self.show(lambda width: Padding(Align.center(Text(
+                LOGO if width >= 19 else "duo", style=f"bold {LOOK['gpt']}", no_wrap=True)), (0, 0, 1, 0)))
         self.note(f"{self.where()} · /help")
         for p in LOOK_PROBLEMS:
             self.note(p, LOOK["question"])
@@ -483,30 +558,62 @@ class Room:
                 self.go(self.converse(list(self.agents)))
         return True
 
+    def application(self):
+        keys = KeyBindings()
+
+        def submit(buffer):
+            text = buffer.text.strip()
+            if text and not self.line(text):
+                app.exit()
+            return False
+
+        editor = TextArea(prompt=self.prompt, multiline=False, dont_extend_height=True, history=InMemoryHistory(),
+                          completer=WordCompleter(COMMANDS, sentence=True),
+                          complete_while_typing=False, accept_handler=submit)
+        editor.window.height = Dimension(min=1, max=5)
+
+        @keys.add("pageup")
+        @keys.add("c-b")
+        def older(event):
+            self.screen.offset += self.screen.page
+
+        @keys.add("pagedown")
+        @keys.add("c-f")
+        def newer(event):
+            self.screen.offset = max(0, self.screen.offset - self.screen.page)
+
+        @keys.add("c-c")
+        def interrupt(event):
+            editor.buffer.reset()
+            if self.asks or any(a.busy for a in self.agents.values()):
+                self.go(self.command("/stop"))
+            else:
+                self.note("/quit or Ctrl-D to leave")
+
+        @keys.add("c-d")
+        def quit_or_delete(event):
+            if editor.text:
+                editor.buffer.delete()
+            else:
+                event.app.exit()
+
+        bar = Window(FormattedTextControl(self.toolbar), height=1, style="class:bottom-toolbar")
+        root = FloatContainer(HSplit([Window(self.screen), editor, bar]), floats=[
+            Float(xcursor=True, ycursor=True, content=CompletionsMenu(max_height=6))])
+        layout = Layout(root, focused_element=editor)
+        app = Application(layout=layout, key_bindings=keys, full_screen=True, refresh_interval=0.2,
+                          style=Style.from_dict({"bottom-toolbar": f"noreverse {LOOK['text']} bg:{LOOK['bar']}"}))
+        return app
+
     async def run(self):
-        session = PromptSession(completer=WordCompleter(COMMANDS, sentence=True), complete_while_typing=False,
-                                erase_when_done=True, refresh_interval=0.2, bottom_toolbar=self.toolbar,
-                                style=Style.from_dict({"bottom-toolbar": f"noreverse {LOOK['text']} bg:{LOOK['bar']}"}))
-        with patch_stdout(raw=True):
-            self.header()
-            self.go(self.hello())
-            try:
-                while True:
-                    try:
-                        text = (await session.prompt_async(self.prompt)).strip()
-                    except KeyboardInterrupt:
-                        if any(a.busy for a in self.agents.values()):
-                            self.go(self.command("/stop"))
-                        else:
-                            self.note("/quit or Ctrl-D to leave")
-                        continue
-                    except EOFError:
-                        break
-                    if text and not self.line(text):
-                        break
-            finally:
-                self.stops += 1
-                await asyncio.gather(*(a.close() for a in self.agents.values()))
+        app = self.application()
+        self.header()
+        self.go(self.hello())
+        try:
+            await app.run_async()
+        finally:
+            self.stops += 1
+            await asyncio.gather(*(a.close() for a in self.agents.values()))
 
 
 def main():
