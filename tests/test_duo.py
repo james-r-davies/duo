@@ -5,6 +5,29 @@ import duo
 from claims import Claims, grantable, norm
 
 
+class LauncherTest(unittest.TestCase):
+    def test_shortcut_chain(self):
+        import shutil
+        import subprocess
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "project copy"
+            (root / "bin").mkdir(parents=True)
+            (root / ".venv/bin").mkdir(parents=True)
+            (root / ".venv/bin/python").symlink_to(sys.executable)
+            (root / "duo.py").symlink_to(duo.HERE / "duo.py")
+            launcher = root / "bin/duo"
+            shutil.copy2(duo.HERE / "bin/duo", launcher)
+            shortcut = Path(folder) / "shortcuts"
+            shortcut.mkdir()
+            (shortcut / "relative").symlink_to("../project copy/bin/duo")
+            link = Path(folder) / "duo"
+            link.symlink_to(shortcut / "relative")
+            result = subprocess.run([str(link), "--help"], cwd=folder, capture_output=True,
+                                    text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("duo [PROJECT]", result.stdout)
+
+
 class NameTest(unittest.TestCase):
     def test_name(self):
         from unittest.mock import patch

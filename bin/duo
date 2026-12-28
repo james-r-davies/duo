@@ -1,5 +1,13 @@
 #!/bin/sh
-root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd) || exit 1
+self=$0
+while [ -L "$self" ]; do
+    target=$(readlink "$self") || exit 1
+    case "$target" in
+        /*) self=$target ;;
+        *)  self=$(dirname "$self")/$target ;;
+    esac
+done
+root=$(CDPATH= cd -P "$(dirname "$self")/.." && pwd) || exit 1
 if [ ! -x "$root/.venv/bin/python" ]; then
     echo "Create .venv in $root first. See README.md for setup." >&2
     exit 1
