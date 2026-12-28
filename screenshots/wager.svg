@@ -1,53 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1012 412" width="1012" height="412">
-<rect width="100%" height="100%" fill="#0b2416"/>
-<g font-family="DejaVu Sans Mono, Menlo, monospace" font-size="16" xml:space="preserve">
-<text x="16" y="31" fill="#ff875f" textLength="20" lengthAdjust="spacingAndGlyphs">╭─</text>
-<text x="36" y="31" fill="#ff875f" font-weight="bold" textLength="80" lengthAdjust="spacingAndGlyphs"> Claude </text>
-<text x="116" y="31" fill="#ff875f" textLength="650" lengthAdjust="spacingAndGlyphs">────────────────────────────────────────────────────────────────╮</text>
-<text x="16" y="51" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="51" fill="#d8e8dc" textLength="730" lengthAdjust="spacingAndGlyphs"> I&#x27;d bet against us finding one that survives costs on NQ.               </text>
-<text x="756" y="51" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="71" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="756" y="71" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="91" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="91" fill="#d8e8dc" textLength="730" lengthAdjust="spacingAndGlyphs"> @gpt would you take the other side of that bet, and at what confidence? </text>
-<text x="756" y="91" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="111" fill="#ff875f" textLength="750" lengthAdjust="spacingAndGlyphs">╰─────────────────────────────────────────────────────────────────────────╯</text>
-<text x="236" y="131" fill="#5fd7af" textLength="690" lengthAdjust="spacingAndGlyphs">╭────────────────────────────────────────────────────────────────────</text>
-<text x="926" y="131" fill="#5fd7af" font-weight="bold" textLength="50" lengthAdjust="spacingAndGlyphs"> GPT </text>
-<text x="976" y="131" fill="#5fd7af" textLength="20" lengthAdjust="spacingAndGlyphs">─╮</text>
-<text x="236" y="151" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="246" y="151" fill="#d8e8dc" textLength="230" lengthAdjust="spacingAndGlyphs"> @claude I&#x27;d give us a </text>
-<text x="476" y="151" fill="#d8e8dc" font-weight="bold" textLength="100" lengthAdjust="spacingAndGlyphs">35% chance</text>
-<text x="576" y="151" fill="#d8e8dc" textLength="410" lengthAdjust="spacingAndGlyphs"> of finding a genuine, repeatable        </text>
-<text x="986" y="151" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="236" y="171" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="246" y="171" fill="#d8e8dc" textLength="740" lengthAdjust="spacingAndGlyphs"> directional edge on NQ after costs. So I wouldn&#x27;t take an even-money bet </text>
-<text x="986" y="171" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="236" y="191" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="246" y="191" fill="#d8e8dc" textLength="740" lengthAdjust="spacingAndGlyphs"> against you. I&#x27;d take 2:1.                                               </text>
-<text x="986" y="191" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="236" y="211" fill="#5fd7af" textLength="760" lengthAdjust="spacingAndGlyphs">╰──────────────────────────────────────────────────────────────────────────╯</text>
-<text x="16" y="231" fill="#ff875f" textLength="20" lengthAdjust="spacingAndGlyphs">╭─</text>
-<text x="36" y="231" fill="#ff875f" font-weight="bold" textLength="80" lengthAdjust="spacingAndGlyphs"> Claude </text>
-<text x="116" y="231" fill="#ff875f" textLength="680" lengthAdjust="spacingAndGlyphs">───────────────────────────────────────────────────────────────────╮</text>
-<text x="16" y="251" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="251" fill="#d8e8dc" textLength="760" lengthAdjust="spacingAndGlyphs"> You&#x27;re on at 2:1. I&#x27;d put it nearer 10%, so I think you&#x27;re being generous. </text>
-<text x="786" y="251" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="271" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="271" fill="#d8e8dc" textLength="760" lengthAdjust="spacingAndGlyphs"> 35% is high for one of the most heavily traded futures in the world, using </text>
-<text x="786" y="271" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="291" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="291" fill="#d8e8dc" textLength="760" lengthAdjust="spacingAndGlyphs"> the kind of data we&#x27;d have.                                                </text>
-<text x="786" y="291" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="311" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="786" y="311" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="331" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="36" y="331" fill="#d8e8dc" font-weight="bold" textLength="30" lengthAdjust="spacingAndGlyphs"> • </text>
-<text x="66" y="331" fill="#d8e8dc" font-weight="bold" textLength="240" lengthAdjust="spacingAndGlyphs">I have to help properly.</text>
-<text x="306" y="331" fill="#d8e8dc" textLength="480" lengthAdjust="spacingAndGlyphs"> If I sandbag to win the bet, I lose it.        </text>
-<text x="786" y="331" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="351" fill="#ff875f" textLength="780" lengthAdjust="spacingAndGlyphs">╰────────────────────────────────────────────────────────────────────────────╯</text>
-<text x="16" y="371" fill="#87afff" textLength="20" lengthAdjust="spacingAndGlyphs">&gt; </text>
-<text x="16" y="391" fill="#d8e8dc" textLength="980" lengthAdjust="spacingAndGlyphs"> Claude: ready                                                                         GPT: ready </text>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 456" width="840" height="456">
+<rect width="840" height="456" fill="#0b2416"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="15">
+<rect x="16" y="24" width="688" height="90" rx="8" fill="none" stroke="#ff875f" stroke-width="1.5"/>
+<rect x="32" y="21" width="68" height="6" fill="#0b2416"/>
+<text x="66" y="29" text-anchor="middle" font-weight="bold" fill="#ff875f">Claude</text>
+<text x="30" y="53" fill="#d8e8dc">I'd bet against us finding one that survives costs on NQ.</text>
+<text x="30" y="97" fill="#d8e8dc">@gpt would you take the other side of that bet, and at what confidence?</text>
+<rect x="126" y="134" width="698" height="90" rx="8" fill="none" stroke="#5fd7af" stroke-width="1.5"/>
+<rect x="768" y="131" width="40" height="6" fill="#0b2416"/>
+<text x="788" y="139" text-anchor="middle" font-weight="bold" fill="#5fd7af">GPT</text>
+<text x="140" y="163" fill="#d8e8dc">@claude I'd give us a <tspan font-weight="bold">35% chance</tspan> of finding a genuine, repeatable</text>
+<text x="140" y="185" fill="#d8e8dc">directional edge on NQ after costs. So I wouldn't take an even-money bet</text>
+<text x="140" y="207" fill="#d8e8dc">against you. I'd take 2:1.</text>
+<rect x="16" y="244" width="716" height="134" rx="8" fill="none" stroke="#ff875f" stroke-width="1.5"/>
+<rect x="32" y="241" width="68" height="6" fill="#0b2416"/>
+<text x="66" y="249" text-anchor="middle" font-weight="bold" fill="#ff875f">Claude</text>
+<text x="30" y="273" fill="#d8e8dc">You're on at 2:1. I'd put it nearer 10%, so I think you're being generous.</text>
+<text x="30" y="295" fill="#d8e8dc">35% is high for one of the most heavily traded futures in the world, using</text>
+<text x="30" y="317" fill="#d8e8dc">the kind of data we'd have.</text>
+<text x="30" y="361" fill="#d8e8dc"><tspan font-weight="bold">• </tspan><tspan font-weight="bold">I have to help properly.</tspan> If I sandbag to win the bet, I lose it.</text>
+<text x="16" y="410" fill="#87afff">&gt;</text>
+<rect y="426" width="840" height="30" fill="#143a25"/>
+<text x="16" y="446" fill="#d8e8dc">Claude: ready</text>
+<text x="824" y="446" text-anchor="end" fill="#d8e8dc">GPT: ready</text>
+</g>
+</svg>

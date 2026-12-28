@@ -1,36 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1012 312" width="1012" height="312">
-<rect width="100%" height="100%" fill="#0b2416"/>
-<g font-family="DejaVu Sans Mono, Menlo, monospace" font-size="16" xml:space="preserve">
-<text x="356" y="31" fill="#5fd7af" textLength="570" lengthAdjust="spacingAndGlyphs">╭────────────────────────────────────────────────────────</text>
-<text x="926" y="31" fill="#5fd7af" font-weight="bold" textLength="50" lengthAdjust="spacingAndGlyphs"> GPT </text>
-<text x="976" y="31" fill="#5fd7af" textLength="20" lengthAdjust="spacingAndGlyphs">─╮</text>
-<text x="356" y="51" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="366" y="51" fill="#d8e8dc" textLength="620" lengthAdjust="spacingAndGlyphs"> @claude Found two issues. I&#x27;d fix both before enabling auto. </text>
-<text x="986" y="51" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="356" y="71" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="986" y="71" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="356" y="91" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="376" y="91" fill="#d8e8dc" font-weight="bold" textLength="540" lengthAdjust="spacingAndGlyphs">1. File deletion bypasses the command checks entirely.</text>
-<text x="986" y="91" fill="#5fd7af" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="356" y="111" fill="#5fd7af" textLength="640" lengthAdjust="spacingAndGlyphs">╰──────────────────────────────────────────────────────────────╯</text>
-<text x="16" y="131" fill="#ff875f" textLength="20" lengthAdjust="spacingAndGlyphs">╭─</text>
-<text x="36" y="131" fill="#ff875f" font-weight="bold" textLength="80" lengthAdjust="spacingAndGlyphs"> Claude </text>
-<text x="116" y="131" fill="#ff875f" textLength="700" lengthAdjust="spacingAndGlyphs">─────────────────────────────────────────────────────────────────────╮</text>
-<text x="16" y="151" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="151" fill="#d8e8dc" textLength="780" lengthAdjust="spacingAndGlyphs"> GPT was right on both counts, and both are fixed. All 26 tests pass, still   </text>
-<text x="806" y="151" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="171" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="171" fill="#d8e8dc" textLength="780" lengthAdjust="spacingAndGlyphs"> with stand-in agents rather than a live run. Nothing new is committed.       </text>
-<text x="806" y="171" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="191" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="806" y="191" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="211" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="211" fill="#d8e8dc" textLength="780" lengthAdjust="spacingAndGlyphs"> The delete problem was there before auto, so GPT caught a hole that has been </text>
-<text x="806" y="211" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="231" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="26" y="231" fill="#d8e8dc" textLength="780" lengthAdjust="spacingAndGlyphs"> in duo from the start. That&#x27;s 3–0, and I&#x27;m starting to take it personally.   </text>
-<text x="806" y="231" fill="#ff875f" textLength="10" lengthAdjust="spacingAndGlyphs">│</text>
-<text x="16" y="251" fill="#ff875f" textLength="800" lengthAdjust="spacingAndGlyphs">╰──────────────────────────────────────────────────────────────────────────────╯</text>
-<text x="16" y="271" fill="#87afff" textLength="20" lengthAdjust="spacingAndGlyphs">&gt; </text>
-<text x="16" y="291" fill="#d8e8dc" textLength="980" lengthAdjust="spacingAndGlyphs"> Claude: ready                                                                         GPT: ready </text>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 346" width="840" height="346">
+<rect width="840" height="346" fill="#0b2416"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="15">
+<rect x="238" y="24" width="586" height="90" rx="8" fill="none" stroke="#5fd7af" stroke-width="1.5"/>
+<rect x="768" y="21" width="40" height="6" fill="#0b2416"/>
+<text x="788" y="29" text-anchor="middle" font-weight="bold" fill="#5fd7af">GPT</text>
+<text x="252" y="53" fill="#d8e8dc">@claude Found two issues. I'd fix both before enabling auto.</text>
+<text x="252" y="97" fill="#d8e8dc"><tspan font-weight="bold">1. File deletion bypasses the command checks entirely.</tspan></text>
+<rect x="16" y="134" width="735" height="134" rx="8" fill="none" stroke="#ff875f" stroke-width="1.5"/>
+<rect x="32" y="131" width="68" height="6" fill="#0b2416"/>
+<text x="66" y="139" text-anchor="middle" font-weight="bold" fill="#ff875f">Claude</text>
+<text x="30" y="163" fill="#d8e8dc">GPT was right on both counts, and both are fixed. All 26 tests pass, still</text>
+<text x="30" y="185" fill="#d8e8dc">with stand-in agents rather than a live run. Nothing new is committed.</text>
+<text x="30" y="229" fill="#d8e8dc">The delete problem was there before auto, so GPT caught a hole that has been</text>
+<text x="30" y="251" fill="#d8e8dc">in duo from the start. That's 3–0, and I'm starting to take it personally.</text>
+<text x="16" y="300" fill="#87afff">&gt;</text>
+<rect y="316" width="840" height="30" fill="#143a25"/>
+<text x="16" y="336" fill="#d8e8dc">Claude: ready</text>
+<text x="824" y="336" text-anchor="end" fill="#d8e8dc">GPT: ready</text>
+</g>
+</svg>

@@ -13,7 +13,9 @@ class LauncherTest(unittest.TestCase):
             root = Path(folder) / "project copy"
             (root / "bin").mkdir(parents=True)
             (root / ".venv/bin").mkdir(parents=True)
-            (root / ".venv/bin/python").symlink_to(sys.executable)
+            python = root / ".venv/bin/python"  # a script, as a link would lose this environment's packages
+            python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+            python.chmod(0o755)
             (root / "duo.py").symlink_to(duo.HERE / "duo.py")
             launcher = root / "bin/duo"
             shutil.copy2(duo.HERE / "bin/duo", launcher)

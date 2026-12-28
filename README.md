@@ -6,7 +6,7 @@ start a message with `claude` or `gpt` to give one of them a job.
 
 ![Duo with two deep-sea characters, a fixed logo and full-width chat below](screenshots/experimental.svg)
 
-*Excerpts from the first chat replayed with sample figures through
+*Excerpts from the first chat, redrawn with sample figures from
 `/experimental deep sea`. Each agent draws its own character when you run it.*
 
 ## Get started
@@ -20,8 +20,7 @@ access and uses your plan or API credits.
    Open `claude` and `codex` separately, sign in to each with your own
    account and exit. Check that `claude --version` and `codex --version`
    both work in the terminal where you'll run Duo.
-2. Accept the GitHub invite and clone the repo using an account with access.
-   Check that the Python version below is at least 3.11 before creating the environment.
+2. Clone the repo. Check that the Python version below is at least 3.11 before creating the environment.
 
    ```sh
    git clone https://github.com/james-r-davies/duo.git
@@ -65,7 +64,7 @@ deletion bug. Claude was keeping score.
 
 ![Claude credits GPT for the catch and jokes about taking the 3–0 score personally](screenshots/score.svg)
 
-These screenshots replay selected excerpts in the current interface.
+These images redraw selected excerpts in duo's current look.
 The test count in the conversation is from that night's build.
 
 ## Permissions and safety
@@ -82,7 +81,8 @@ reads private data, writes outside the project or changes files the other agent 
 | Request received by duo | With `/auto on` |
 | --- | --- |
 | Routine project edits, web searches and web fetches | Approved automatically |
-| Private files opened through the read tool | Asks you |
+| Private files Claude opens through its read tool | Asks you |
+| Files GPT reads with commands inside its read-only sandbox | Doesn't ask, even for private files |
 | Edit tool requests to delete files, change private files or edit outside the project | Asks you |
 | Edit tool requests touching the other agent's files | Blocked until `/release` |
 | Commands | Asks only when a pattern matches, such as `rm`, `git push` or `npm install` |
@@ -92,8 +92,13 @@ With auto off, duo asks about commands sent for approval and routine edits
 unless you've granted the agent that folder. Pressing `a` on a folder prompt
 allows later routine edits there. Use `/areas` to see who holds which files and folders.
 
-Codex starts in a read-only sandbox. Approving a command can let it run
-outside that sandbox. Duo starts Claude Code in manual approval mode without
+**GPT can read private files without asking, with auto on or off.** Codex
+starts in a read-only sandbox, which limits changes, not reading. GPT can
+read files your account can open, including ones outside the project such as
+`~/.ssh`, and what it reads is sent to OpenAI. If that matters, run duo under
+an account or in a container without access to those files.
+
+Approving a GPT command can let it run outside that sandbox. Duo starts Claude Code in manual approval mode without
 loading your personal Claude settings, saved permissions or MCP servers.
 Your operating system may still require separate permission.
 
@@ -135,3 +140,7 @@ API keys or logins.
 - `.gitignore` ignores everything except the files it lists. A new file, including a new skill, needs its own line there.
 - `.githooks/pre-commit` refuses unlisted files and text that looks like a key. In a new clone, turn it on with `git config core.hooksPath .githooks`.
 - The check catches common key formats, not chat text pasted into a listed file.
+
+## Licence
+
+[MIT](LICENSE)
