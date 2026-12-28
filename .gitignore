@@ -6,9 +6,9 @@
 !/LICENSE
 !/screenshots/
 /screenshots/*
-!/screenshots/wager.svg
-!/screenshots/score.svg
-!/screenshots/experimental.svg
+!/screenshots/wager.png
+!/screenshots/score.png
+!/screenshots/experimental.png
 !/RULES.md
 !/requirements.txt
 !/duo.py

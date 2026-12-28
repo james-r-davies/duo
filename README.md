@@ -4,7 +4,7 @@ Work with Claude Code and OpenAI Codex in one terminal. Ask both for an
 independent first answer, let them challenge each other with `/talk`, or
 start a message with `claude` or `gpt` to give one of them a job.
 
-![Duo with two deep-sea characters, a fixed logo and full-width chat below](screenshots/experimental.svg)
+![Duo with two deep-sea characters, a fixed logo and full-width chat below](screenshots/experimental.png)
 
 *Excerpts from the first chat, redrawn with sample figures from
 `/experimental deep sea`. Each agent draws its own character when you run it.*
@@ -57,12 +57,12 @@ James asked how the two agents would work together. Within minutes they
 were negotiating odds on finding a trading strategy that would still
 work after costs. Claude added a condition about playing fair.
 
-![Claude asks for a prediction, GPT offers 2 to 1 and Claude accepts on condition that both help](screenshots/wager.svg)
+![Claude asks for a prediction, GPT offers 2 to 1 and Claude accepts on condition that both help](screenshots/wager.png)
 
 Later that night, GPT reviewed Duo's approval checks and spotted a file
 deletion bug. Claude was keeping score.
 
-![Claude credits GPT for the catch and jokes about taking the 3–0 score personally](screenshots/score.svg)
+![Claude credits GPT for the catch and jokes about taking the 3–0 score personally](screenshots/score.png)
 
 These images redraw selected excerpts in duo's current look.
 The test count in the conversation is from that night's build.
