@@ -1,13 +1,16 @@
 """duo: one chat room with James, Claude and GPT."""
 import asyncio
 import io
+import json
 import os
 import re
 import signal
+import subprocess
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from prompt_toolkit import Application
 from prompt_toolkit.application import get_app
@@ -18,7 +21,9 @@ from prompt_toolkit.history import InMemoryHistory
 from prompt_toolkit.input.ansi_escape_sequences import ANSI_SEQUENCES
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.keys import Keys
-from prompt_toolkit.mouse_events import MouseEventType
+from prompt_toolkit.mouse_events import MouseButton, MouseEventType
+from prompt_toolkit.formatted_text.utils import fragment_list_to_text
+from prompt_toolkit.layout.utils import explode_text_fragments
 from prompt_toolkit.layout import ConditionalContainer, Dimension, Float, FloatContainer, HSplit, Layout, VSplit, Window
 from prompt_toolkit.layout.menus import CompletionsMenu
 from prompt_toolkit.layout.controls import FormattedTextControl, UIContent, UIControl
@@ -74,6 +79,7 @@ new line           Ctrl-J, or type \\ then Enter   (Option-Enter and Shift-Enter
 /release claude    free the files an agent holds   (or gpt, or all)
 /auto on           say yes for you until you close duo   (or: /auto off). Still asks about deleting,
                    pushing, installing, private files and edits outside the project
+/activity          everything /auto has said yes to, in full   (the chat shows one summary line per turn)
 /experimental      each draws an animated figure above the chat  (or: /experimental animal, /experimental off).
                    Playback is local. Occasional redraw checks use tokens. Needs a window of 52 by 28 or more
 /stop              stop them both   (or Ctrl-C, or just one: /stop gpt)
@@ -81,7 +87,9 @@ PgUp / PgDn        scroll chat   (also the mouse wheel, or Ctrl-B / Ctrl-F)
 /load              list your saved chats   (/load 1 puts one on screen and gives it to both of them)
 /clear             wipe the chat and start fresh
 /quit              leave   (or Ctrl-D). Every chat is saved in ~/duo-chats"""
-COMMANDS = ["/talk", "/turns", "/models", "/model", "/project", "/areas", "/release", "/auto", "/stop",
+ACTIONS = {"command": ("command", "commands"), "edit": ("edit", "edits"),  # what /auto can say yes to
+           "WebSearch": ("search", "searches"), "WebFetch": ("web page", "web pages")}
+COMMANDS = ["/talk", "/turns", "/models", "/model", "/project", "/areas", "/release", "/auto", "/activity", "/stop",
             "/experimental", "/load", "/clear", "/help", "/quit", "@claude", "@gpt"]
 LOAD_LIMIT = 100_000  # characters of a loaded chat the agents are given; James always sees all of it
 # Commands /auto still asks about. A best effort: a script can delete things without saying so here.
@@ -185,6 +193,10 @@ class Transcript(UIControl):
         self.cache = {}
         self.width = self.offset = self.fresh = 0  # offset: lines up from the bottom. fresh: arrived below since
         self.page = 1
+        self.visible = []
+        self.anchor = self.end = None
+        self.feedback = ""
+        self.feedback_until = 0
         self.top = False  # next draw: show the newest item from its first line
 
     def lines(self, i):
@@ -199,13 +211,37 @@ class Transcript(UIControl):
             self.offset += len(self.lines(len(self.items) - 1))
             self.fresh += 1
 
+    def selection(self):
+        (first, start), (last, stop) = sorted((self.anchor, self.end))
+        for y in range(first, last + 1):
+            yield y, start if y == first else 0, stop + 1 if y == last else None
+
     def mouse_handler(self, event):
         if event.event_type == MouseEventType.SCROLL_UP:
             self.offset += 3
         elif event.event_type == MouseEventType.SCROLL_DOWN:
             self.offset = max(0, self.offset - 3)
+        elif sys.platform == "darwin" and event.button == MouseButton.LEFT and self.visible:
+            point = event.position.y, event.position.x
+            if event.event_type == MouseEventType.MOUSE_DOWN:
+                self.anchor = self.end = point
+            elif self.anchor is not None:
+                self.end = point
+                if event.event_type == MouseEventType.MOUSE_UP:
+                    if self.anchor != self.end:
+                        text = "\n".join(self.visible[y][a:b].rstrip() for y, a, b in self.selection())
+                        if text.strip():
+                            try:
+                                subprocess.run(["/usr/bin/pbcopy"], input=text.encode(), check=True, timeout=1)
+                                self.feedback = "Copied to clipboard"
+                            except (OSError, subprocess.SubprocessError):
+                                self.feedback = "Copy failed. Try Shift-drag and Cmd+C."
+                            self.feedback_until = time.monotonic() + 1.5
+                    self.anchor = self.end = None
+            return
         else:
             return NotImplemented
+        self.anchor = self.end = None
 
     def create_content(self, width, height):
         width = max(1, width)
@@ -226,6 +262,16 @@ class Transcript(UIControl):
             self.fresh = 0
         visible = lines[self.offset:self.offset + height][::-1]
         rows = [to_formatted_text(ANSI(line)) for line in visible]
+        if sys.platform == "darwin":
+            plain = [fragment_list_to_text(row) for row in rows]
+            if plain != self.visible:
+                self.anchor = self.end = None
+                self.visible = plain
+            if self.anchor != self.end:
+                for y, a, b in self.selection():
+                    row = list(explode_text_fragments(rows[y]))
+                    row[a:b] = [(style + " reverse", char) for style, char in row[a:b]]
+                    rows[y] = row
         return UIContent(get_line=lambda i: rows[i], line_count=len(rows), show_cursor=False)
 
 
@@ -244,6 +290,8 @@ class Room:
         self.asks = []  # waiting questions, oldest first
         self.trusted = set()
         self.status = {}
+        self.activity = {}  # each working agent's one-line summary of what /auto approved
+        self.approvals = []  # every one of those approvals, for /activity
         self.jobs = set()
         self.agents = {
             "claude": Claude(cwd, load_rules("Claude", "GPT"), self.approve, self.set_status),
@@ -299,8 +347,12 @@ class Room:
 
     def set_status(self, agent, text):
         self.status[agent.name] = " ".join(clean(text).split())
+        if not text:  # the turn is over, so its next one starts a new activity line
+            self.activity.pop(agent.name, None)
 
     def toolbar(self):
+        if time.monotonic() < self.screen.feedback_until:
+            return " " + self.screen.feedback
         spin = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(time.time() * 5) % 10]
         width = get_app().output.get_size().columns
         half = max(1, width // 2 - 1)
@@ -381,8 +433,7 @@ class Room:
                 self.claims.take(agent.name, p)
             what = (f"edits {', '.join(map(short, paths))} ({self.changes(r['detail'])})" if kind == "edit" else
                     f"runs {r['detail']}" if kind == "command" else f"uses {r['tool']} {r['detail']}")
-            self.show(Text(" ".join(clean(f"auto yes: {agent.name} {what}").split()), style="dim",
-                           no_wrap=True, overflow="ellipsis"))
+            self.approved(agent, r, paths, what)
             return True, ""
 
         keys = "y / n / v = view"
@@ -390,7 +441,7 @@ class Room:
             keys += f" / a = all of {short(folder)}"
         elif kind == "tool":
             keys += " / a = always this session"
-        q = dict(agent=agent, title=title, detail=r["detail"], kind=kind, always=always, keys=keys,
+        q = dict(agent=agent, title=title, detail=r["detail"], kind=kind, tool=r.get("tool"), always=always, keys=keys,
                  all=bool(folder) or kind == "tool", answer=asyncio.get_running_loop().create_future())
         self.asks.append(q)
         if len(self.asks) == 1:
@@ -416,6 +467,38 @@ class Room:
             self.trusted.add((agent.name, r["tool"]))
         return True, ""
 
+    def approved(self, agent, r, paths, what):
+        """One line per agent per turn for everything /auto said yes to, updated in place. /activity has it all."""
+        self.approvals.append(" ".join(clean(f"{agent.name} {what}").split()))
+        job = self.activity.get(agent.name)
+        at = next((i for i, x in enumerate(self.screen.items) if job and x is job["line"]), None)
+        if at is None:
+            job = self.activity[agent.name] = dict(counts={}, last="")
+        kind = r["tool"] if r["kind"] == "tool" else r["kind"]
+        job["counts"][kind] = job["counts"].get(kind, 0) + 1
+        last = r["detail"]
+        if r["kind"] == "edit":
+            last = ", ".join(map(os.path.basename, paths))
+        elif r["kind"] == "tool":
+            try:
+                i = json.loads(last)
+                last = i.get("query") or urlsplit(i.get("url") or "").hostname or ""
+            except (ValueError, AttributeError):
+                last = ""
+        job["last"] = " ".join(clean(str(last)).split())
+        if at is not None:
+            self.screen.cache.pop(at, None)  # always one line, so a scrolled-up view doesn't move
+            return
+
+        def line(width):
+            done = ", ".join(f"{n} {ACTIONS[k][n != 1]}" for k, n in job["counts"].items())
+            text = Text(f"auto yes · {agent.name}: {done}" + (f" · latest: {job['last']}" if job["last"] else ""),
+                        style="dim")
+            text.truncate(width, overflow="ellipsis")  # print() ignores no_wrap
+            return text
+        job["line"] = line
+        self.show(line)
+
     def blocked(self, agent, paths):
         for p in paths:
             c = self.claims.conflict(agent.name, p)
@@ -430,12 +513,34 @@ class Room:
         lines = detail.splitlines()
         return f"+{sum(x[:1] == '+' for x in lines)} -{sum(x[:1] == '-' for x in lines)} lines"
 
+    @staticmethod
+    def web_ask(q):
+        """A web search or fetch in plain words, and whether that leaves anything out. None: show it raw."""
+        words, key, minor = {"WebSearch": ("search the web", "query", "mode"),
+                             "WebFetch": ("open a web page", "url", None)}.get(q["tool"], (None, None, None))
+        try:
+            i = json.loads(q["detail"]) if words else None
+        except ValueError:
+            return None
+        if not isinstance(i, dict) or not isinstance(i.get(key), str) or not i[key].strip():
+            return None
+        text = " ".join(clean(f"{q['agent'].name} wants to {words}: {i[key]}").split())
+        return text, bool(set(i) - {key, minor})
+
     def show_ask(self):
         """The short version. It always says when something is left out; v shows everything."""
         q = self.asks[0]
         lines = [x for x in clean(q["detail"]).splitlines() if x.strip()]
+        web = self.web_ask(q)
 
         def draw(width):
+            if web:  # one line
+                body = Text(web[0], style=f"bold {LOOK['question']}")
+                if web[1] or body.cell_len > width:
+                    more = " · v for all"
+                    body.truncate(max(1, width - len(more)), overflow="ellipsis")
+                    body.append(more, style=f"not bold {LOOK['quiet']}")
+                return body
             body = Text(clean(q["title"]), style=f"bold {LOOK['question']}")
             if q["kind"] == "edit":
                 body.append(f"  {self.changes(q['detail'])}", style=f"not bold {LOOK['quiet']}")
@@ -754,6 +859,7 @@ class Room:
             self.log.clear()
             self.file, self.saved = None, 0  # the old chat's file stays; this starts a new one
             self.trusted.clear()
+            self.approvals.clear()
             self.screen.clear()
             self.header()
             await self.hello()
@@ -800,6 +906,8 @@ class Room:
             rows = [f"{a}: {short(p)}{'/ (whole folder)' if k == 'folder' else ''}"
                     for a, x in self.claims.held.items() for p, k in x.items()]
             self.note("\n".join(rows) or "Nobody holds any files.")
+        elif cmd == "/activity":
+            self.show(Text("\n".join(self.approvals) or "Nothing approved automatically yet.", style="dim"))
         elif cmd == "/release":
             keys = list(self.agents) if arg.lower() == "all" else [arg.lower()]
             if any(k not in self.agents for k in keys):

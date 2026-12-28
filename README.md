@@ -88,6 +88,10 @@ reads private data, writes outside the project or changes files the other agent 
 | Commands | Asks only when a pattern matches, such as `rm`, `git push` or `npm install` |
 | Other tools | Asks unless you've already trusted that tool for that agent this session |
 
+What auto approves shows as one line per agent per turn, such as
+`auto yes · Claude: 2 searches, 5 web pages`. Use `/activity` to list every
+approval in full. The list lasts until `/clear` or you quit.
+
 With auto off, duo asks about commands sent for approval and routine edits
 unless you've granted the agent that folder. Pressing `a` on a folder prompt
 allows later routine edits there. Use `/areas` to see who holds which files and folders.
@@ -110,7 +114,7 @@ Your operating system may still require separate permission.
 - `theme.toml`: colours, banner, boxes and tab title. `theme.py` applies them and puts your terminal back on exit.
 - When both agents reply to you, neither sees the other's reply first, even if one was still busy. `/talk` opens the same way, then they take turns.
 - Who replies: start with `gpt` or `claude` and only that one does. Otherwise both do, unless one is working: then only the free one replies and the other sees your message as background on its next turn.
-- duo runs full screen and prints the chat to the terminal when you quit. To select text, hold Option or Shift (it depends on your terminal), because the mouse wheel scrolls the chat.
+- On macOS, drag across chat text and release to copy it automatically. Paste with Cmd+V. The mouse wheel still scrolls the chat. For your terminal's own selection, hold Shift or Option while dragging (depends on the terminal). Duo prints the chat to the terminal when you quit.
 - Every start is a fresh chat. Each one is saved as it happens to a dated file in `~/duo-chats`, readable only by your account. `/load` lists them and `/load 1` shows one in the room and gives it to both agents with your next message; nothing is loaded unless you ask. A saved chat holds the messages, not permission requests or notes. Don't paste keys or passwords: they'd be saved too. Claude Code and Codex also keep their own session history.
 
 Tests: `.venv/bin/python tests/test_duo.py`

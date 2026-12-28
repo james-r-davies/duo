@@ -158,6 +158,32 @@ class ResizeTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(job, 2)
 
 
+class TranscriptTest(unittest.TestCase):
+    def test_drag_copy(self):
+        from unittest.mock import patch
+        from prompt_toolkit.data_structures import Point
+        from prompt_toolkit.mouse_events import MouseEvent, MouseEventType, MouseButton
+        screen = duo.Transcript()
+        screen.add("[bold]one café[/bold]  \nsecond row")
+        def mouse(kind, x, y):
+            screen.mouse_handler(MouseEvent(Point(x, y), MouseEventType[kind], MouseButton.LEFT, frozenset()))
+        with patch.object(sys, "platform", "darwin"), patch("duo.subprocess.run") as copy:
+            screen.create_content(30, 5)
+            mouse("MOUSE_DOWN", 5, 1)
+            mouse("MOUSE_MOVE", 4, 0)
+            row = screen.create_content(30, 5).get_line(0)
+            self.assertIn("reverse", row[4][0])
+            mouse("MOUSE_UP", 4, 0)
+            copy.assert_called_once_with(["/usr/bin/pbcopy"], input="café\nsecond".encode(), check=True, timeout=1)
+            mouse("MOUSE_DOWN", 0, 0)
+            mouse("MOUSE_UP", 0, 0)
+            mouse("MOUSE_DOWN", 0, 0)
+            mouse("SCROLL_UP", 0, 0)
+            self.assertEqual(screen.offset, 3)
+            mouse("MOUSE_UP", 3, 0)
+            copy.assert_called_once()
+
+
 class PromptTest(unittest.IsolatedAsyncioTestCase):
     async def test_new_lines(self):
         from prompt_toolkit.application.current import create_app_session
@@ -339,6 +365,56 @@ class RoomTest(unittest.IsolatedAsyncioTestCase):
         await self.r.command("/auto off")
         t = self.ask(self.c, "command", "ls"); await asyncio.sleep(0)
         self.assertFalse(t.done()); self.r.line("n"); await t
+
+    async def test_auto_approvals_share_one_line(self):
+        del self.r.show                                                # use the real one
+        self.r.auto = True
+        def view(width=100):
+            v = self.r.screen.create_content(width, 200)
+            return ["".join(p[1] for p in v.get_line(i)).strip() for i in range(v.line_count)]
+        async def web(tool, detail):
+            self.assertTrue((await self.r.approve(self.c, dict(kind="tool", paths=[], detail=detail, tool=tool)))[0])
+        await web("WebSearch", '{"query": "ai jobs"}')
+        self.assertEqual(view(), ["auto yes · Claude: 1 search · latest: ai jobs"])
+        await web("WebFetch", '{"url": "https://example.com/a?b=c", "prompt": "p"}')
+        await self.ask(self.g, "command", "ls\n -la")                  # the other agent has its own line
+        await web("WebFetch", '{"url": "https://example.org/z"}')
+        await self.ask(self.c, "edit", "+ x", ["src/a.py"])
+        self.assertEqual(view(), ["auto yes · Claude: 1 search, 2 web pages, 1 edit · latest: a.py",
+                                  "auto yes · GPT: 1 command · latest: ls -la"])
+        self.assertEqual(len(view(20)), 2)                             # still a line each when narrow
+        for odd in ("[]", "not json", '{"url": "http://[bad"}'):
+            await web("WebFetch", odd)
+        self.assertEqual(view()[0], "auto yes · Claude: 1 search, 5 web pages, 1 edit")
+        self.r.set_status(self.c, "")                                  # turn over
+        await self.ask(self.c, "command", "pwd")
+        self.assertEqual(view()[2:], ["auto yes · Claude: 1 command · latest: pwd"])
+        await self.r.command("/activity")                              # nothing is lost
+        for x in ("https://example.com/a?b=c", "https://example.org/z", "GPT runs ls -la", "src/a.py", "Claude runs pwd"):
+            self.assertIn(x, "\n".join(view(200)))
+
+    async def test_web_questions_are_one_line(self):
+        del self.r.show                                                # use the real one
+        async def asked(tool, detail, width=100, view=False):
+            self.r.screen.clear()
+            t = asyncio.ensure_future(self.r.approve(self.c, dict(kind="tool", paths=[], detail=detail, tool=tool)))
+            await asyncio.sleep(0)
+            if view:
+                self.r.line("v")
+            v = self.r.screen.create_content(width, 200)
+            rows = ["".join(p[1] for p in v.get_line(i)).strip() for i in range(v.line_count)]
+            self.assertFalse(t.done()); self.r.line("n"); self.assertFalse((await t)[0])
+            return [x for x in rows if x]
+        search = '{"query": "weather London", "mode": "standard"}'
+        self.assertEqual(await asked("WebSearch", search), ["Claude wants to search the web: weather London"])
+        self.assertIn('"mode": "standard"', "\n".join(await asked("WebSearch", search, view=True)))
+        fetch = '{"url": "https://example.com/a?b=c", "prompt": "p"}'
+        self.assertEqual(await asked("WebFetch", fetch),
+                         ["Claude wants to open a web page: https://example.com/a?b=c · v for all"])
+        narrow = await asked("WebSearch", search, 40)                  # cut short: says so, still one line
+        self.assertEqual(len(narrow), 1); self.assertTrue(narrow[0].endswith("… · v for all"), narrow)
+        for tool, odd in (("WebSearch", "not json"), ("WebSearch", "[]"), ("WebFetch", '{"url": 5}'), ("Other", search)):
+            self.assertIn(odd, "\n".join(await asked(tool, odd)))      # anything unexpected is shown raw
 
     async def test_chats_are_saved(self):
         folder = Path(self.d.name) / "chats"; self.r.chats = folder
