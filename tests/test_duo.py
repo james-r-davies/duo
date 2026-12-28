@@ -194,7 +194,7 @@ class FigureTest(unittest.TestCase):
         self.assertEqual((f.caption, f.move, f.pace, f.colour, f.order), ("hi", "pace", 0.3, "#e0b84c", [0, 1, 0]))
         f = self.make("a", "b", head="move: explode\nspeed: 9\ncolour: red\norder: 1 7")
         self.assertEqual((f.move, f.pace, f.colour, f.order), ("still", 1.0, "", [0, 1]))
-        self.assertEqual(len(self.make(*"abcdefghijklmnopqrst").frames), 15)
+        self.assertEqual(len(self.make(*"abcdefghijklmnopqrstuvwxyz0123").frames), 24)
         for bad in ("", "sorry, no", "<figure>\n</figure>", "<figure>\n===\na\n</figure>", "<figure>\n===\n \n===\n \n</figure>"):
             self.assertIsNone(duo.figures.parse(bad), bad)
         self.assertIsNone(self.make("", "a", head="order: 1 1"))              # only the blank still would play
@@ -218,7 +218,7 @@ class FigureTest(unittest.TestCase):
                         rows = p.rows(w, h)
                         self.assertEqual((len(rows), {duo.Text(r).cell_len for r in rows} or {w}), (h, {w}))
                         self.assertTrue(all(r.isprintable() for r in rows))
-                        if (w, h) == (26, 30):
+                        if (w, h) == (26, 30) and n >= 20:
                             places.add(next((i, r.find("ab")) for i, r in enumerate(rows + ["ab"]) if "ab" in r))
                 for w, h in ((44, 14), (26, 12), (5, 3), (1, 1), (26, 0)):    # border, name and caption included
                     c = p.create_content(w, h)
@@ -424,6 +424,101 @@ class RoomTest(unittest.IsolatedAsyncioTestCase):
         await self.r.command("/experimental off"); self.r.locks["gpt"].release(); await t
         self.assertFalse(self.r.experimental); self.assertEqual(len(o), 3)    # GPT was busy: no longer asked
         self.assertIsNone(self.r.panels["gpt"].figure)
+
+    async def drain_jobs(self):
+        while self.r.jobs:
+            await asyncio.wait_for(asyncio.gather(*self.r.jobs), 2)
+            await asyncio.sleep(0)
+
+    async def test_dream_refresh_after_conversation(self):
+        owl = "<figure>\ncaption: owl\n===\n(o)\n===\n(-)\n</figure>"
+        calls = await self.fake({"claude": [owl, "hello", "@gpt help", "KEEP"],
+                                 "gpt": [owl, "ok", "CHANGE", owl.replace("owl", "fox")]})
+        await self.r.command("/experimental forest")
+        original = self.r.panels["claude"].figure
+        self.r.dreams.count = {"claude": duo.figures.EVERY - 2, "gpt": duo.figures.EVERY - 1}
+        self.r.line("claude hi")
+        await self.drain_jobs()
+        self.assertEqual(len(calls), 3)
+        self.r.line("claude again")
+        await self.drain_jobs()
+        self.assertEqual(len(calls), 8)
+        self.assertIn("@gpt help", calls[4][1])
+        for _, prompt in calls[5:7]:
+            self.assertIn("theme: forest", prompt)
+            self.assertIn("KEEP or CHANGE", prompt)
+            self.assertNotIn("<figure>", prompt)
+        self.assertEqual(calls[-1][0], "gpt")
+        self.assertIn("<figure>", calls[-1][1])
+        self.assertIn("theme: forest", calls[-1][1])
+        self.assertIs(self.r.panels["claude"].figure, original)
+        self.assertEqual(self.r.panels["gpt"].figure.caption, "fox")
+        self.assertEqual(len(self.r.log), 5)
+
+    async def test_private_dreams_and_early_request(self):
+        self.r.chats = self.d.name
+        owl = "<figure>\ncaption: owl\ndream: moonlit rain\n===\n(o)\n===\n(-)\n</figure>"
+        fox = owl.replace("moonlit rain", "scattered sparks").replace("owl", "fox")
+        calls = await self.fake({"claude": [owl, "ok\n[DREAM]", "KEEP", owl], "gpt": [fox, fox]})
+        await self.r.command("/experimental")
+        self.r.line("claude hello")
+        await self.drain_jobs()
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(self.r.log[-1][1], "ok")
+        self.assertIn("moonlit rain", calls[-1][1])
+        self.assertNotIn("scattered sparks", calls[-1][1])
+        self.assertNotIn("moonlit rain", self.r.file.read_text())
+        self.assertNotIn("[DREAM]", self.r.file.read_text())
+        await self.r.command("/experimental")
+        self.assertIn("scattered sparks", calls[-1][1])
+        self.assertNotIn("moonlit rain", calls[-1][1])
+        self.assertNotIn("KEEP", calls[-1][1])
+
+    async def test_dream_idle_and_off(self):
+        owl = "<figure>\ncaption: owl\n===\n(o)\n===\n(-)\n</figure>"
+        calls = await self.fake({"claude": [owl, "hi", "invalid", "bye"], "gpt": [owl, "KEEP"]})
+        await self.r.command("/experimental")
+        self.r.dreams.last -= duo.figures.IDLE
+        self.r.line("/help")
+        await self.drain_jobs()
+        self.assertEqual(len(calls), 2)
+        self.r.line("claude hi")
+        await self.drain_jobs()
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(self.r.panels["claude"].figure.caption, "owl")
+        await self.r.command("/experimental off")
+        self.r.dreams.last -= duo.figures.IDLE
+        self.r.line("claude bye")
+        await self.drain_jobs()
+        self.assertEqual(len(calls), 6)
+
+    async def test_late_refresh_after_off_is_ignored(self):
+        owl = "<figure>\ncaption: owl\n===\n(o)\n===\n(-)\n</figure>"
+        await self.fake({"claude": [owl], "gpt": [owl]})
+        await self.r.command("/experimental")
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def slow(prompt):
+            self.assertFalse(started.is_set(), "disabled while checking, no redraw expected")
+            started.set()
+            await finish.wait()
+            return "CHANGE"
+
+        self.g.ask = slow
+        self.r.dreams.due.add("gpt")
+        self.r.go(self.r.draw("gpt", "", self.r.drawing, refresh=True))
+        await asyncio.wait_for(started.wait(), 1)
+        await self.r.command("/experimental off")
+        finish.set()
+        await self.drain_jobs()
+        self.assertFalse(self.r.redrawing)
+        self.assertEqual(self.r.panels["gpt"].figure.caption, "owl")
+
+    async def test_drawing_does_not_divert_chat(self):
+        self.r.redrawing.add("gpt")
+        async with self.r.locks["gpt"]:
+            self.assertEqual(await self.sent("hello"), ["claude", "gpt"])
+            self.assertFalse((await self.r.approve(self.g, {}))[0])
 
     def test_risky_commands(self):
         for x in ("rm -rf a", "/bin/zsh -lc 'git push'", "cd a && git -C b push origin", "find . -delete", "npm install x",

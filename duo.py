@@ -75,7 +75,7 @@ new line           Ctrl-J, or type \\ then Enter   (Option-Enter and Shift-Enter
 /auto on           say yes for you until you close duo   (or: /auto off). Still asks about deleting,
                    pushing, installing, private files and edits outside the project
 /experimental      each draws an animated figure above the chat  (or: /experimental animal, /experimental off).
-                   They draw it once, then it runs without using tokens. Needs a window of 52 by 28 or more
+                   Playback is local. Occasional redraw checks use tokens. Needs a window of 52 by 28 or more
 /stop              stop them both   (or Ctrl-C, or just one: /stop gpt)
 PgUp / PgDn        scroll chat   (also the mouse wheel, or Ctrl-B / Ctrl-F)
 /load              list your saved chats   (/load 1 puts one on screen and gives it to both of them)
@@ -252,9 +252,13 @@ class Room:
         self.seen = {k: set() for k in self.agents}  # positions in the log each agent has been sent
         self.session = dict.fromkeys(self.agents, 0)  # which of its sessions they were sent to
         self.locks = {k: asyncio.Lock() for k in self.agents}
-        self.panels = {k: figures.Panel(a, LOOK[k], LOOK["quiet"], self.screen) for k, a in self.agents.items()}
+        self.panels = {k: figures.Panel(a, LOOK[k], LOOK["quiet"], self.screen, ground=LOOK["background"])
+                       for k, a in self.agents.items()}
         self.drawing = 0  # goes up on each /experimental, so a drawing that arrives late is dropped
         self.experimental = False
+        self.dream_theme = ""
+        self.dreams = figures.Schedule(self.agents)
+        self.redrawing = set()
 
     # ---- screen
 
@@ -324,6 +328,8 @@ class Room:
 
     async def approve(self, agent, r):
         key = agent.name.lower()
+        if key in self.redrawing:
+            return False, "No tools during a figure refresh."
         gen = self.stops[key]
         kind = r["kind"]
         paths = [norm(p, agent.cwd) for p in r["paths"]]
@@ -535,6 +541,8 @@ class Room:
                   f"{'the latest part of it' if cut else 'it too'}, with your next message.")
 
     def post(self, who, text, only=None):
+        if self.experimental and who == PERSON:
+            self.dreams.person()
         self.log.append((who, text, only))
         self.save()
         self.say(who, text)
@@ -571,6 +579,7 @@ class Room:
             self.seen[key].update(new)
             if gen != self.stops[key]:
                 return ""
+            reply = self.dreams.replied(key, reply) if self.experimental else figures.wants(reply)[0]
             shown = re.sub(r"\s*\[(DONE|PASS)\]\s*$", "", reply)
             if shown:
                 self.post(a.name, shown)
@@ -611,11 +620,13 @@ class Room:
         return "gpt" if k == "claude" else "claude"
 
     def working(self, k):
-        return self.agents[k].busy or self.locks[k].locked()
+        # A private drawing mustn't silently divert the user's message to the other agent.
+        return k not in self.redrawing and (self.agents[k].busy or self.locks[k].locked())
 
     async def stop(self, keys=("claude", "gpt")):
         for k in keys:
             self.stops[k] += 1
+            self.dreams.due.discard(k)
         for q in list(self.asks):
             if q["agent"].name.lower() in keys and not q["answer"].done():
                 q["answer"].set_result("n")
@@ -633,28 +644,48 @@ class Room:
     async def hello(self):
         await asyncio.gather(*(self.turn(k, "The room just opened. Do the hello skill.") for k in self.agents))
 
-    async def draw(self, key, theme, wanted):
+    async def draw(self, key, theme, wanted, refresh=False):
         """One agent's figure for its box. It never goes in the chat, the log or the saved file."""
         a, gen = self.agents[key], self.stops[key]
         async with self.locks[key]:
-            if wanted != self.drawing:
+            if wanted != self.drawing or not self.experimental:
                 return
+            if refresh:
+                if not self.dreams.take(key):
+                    return
+                self.redrawing.add(key)
             reply, why = "", "sent something duo couldn't draw"
             if gen == self.stops[key]:
                 try:
-                    reply = await a.ask("[room]\n" + figures.REQUEST.replace("James", PERSON).replace("{theme}", theme))
+                    past = figures.recall(self.chats, key) if self.chats else []
+                    if not refresh:
+                        reply = await a.ask(figures.prompt(theme, PERSON, past))
+                    else:
+                        reply = await a.ask(figures.check(past, theme))
+                        # A complete figure sent immediately needs no second call.
+                        if figures.changes(reply) and figures.parse(reply) is None:
+                            if gen != self.stops[key] or wanted != self.drawing or not self.experimental:
+                                return
+                            reply = await a.ask(figures.redraw(theme, PERSON))
                 except (AgentError, OSError) as e:
                     why = str(e)
-        if wanted != self.drawing:
+                finally:
+                    self.redrawing.discard(key)
+        if wanted != self.drawing or not self.experimental:
             return
         figure = figures.parse(reply)
+        if refresh and (not figure or gen != self.stops[key]):
+            return  # KEEP, a failed call or an interruption leaves the old drawing intact
         if not figure:
             self.note(f"{a.name} {why if gen == self.stops[key] else 'was stopped'}, so it has a stand-in figure. "
                       "/experimental tries again.")
+        elif self.chats and gen == self.stops[key]:
+            figures.remember(self.chats, key, figure)
         self.panels[key].show(figure or figures.parse(figures.STAND_IN))
 
     async def experiment(self, arg):
         self.drawing += 1
+        self.dreams.reset()
         self.experimental = arg.lower() != "off"
         self.screen.cache.clear()  # the logo moves between the chat and the boxes
         if not self.experimental:
@@ -666,6 +697,7 @@ class Room:
                       "hidden until you make it bigger.", LOOK["question"])
         theme = (f"{PERSON} asked for this theme: {arg}. Draw yourself as a living part of it." if arg else
                  "Draw yourself: the living being you feel you are, with your own character and mood right now.")
+        self.dream_theme = theme
         for p in self.panels.values():
             p.show(None, "drawing...")
         await asyncio.gather(*(self.draw(k, theme, self.drawing) for k in self.agents))
@@ -717,6 +749,7 @@ class Room:
         elif cmd == "/load":
             self.load(arg)
         elif cmd == "/clear":
+            self.dreams.reset()
             await self.restart(self.agents)
             self.log.clear()
             self.file, self.saved = None, 0  # the old chat's file stays; this starts a new one
@@ -787,7 +820,20 @@ class Room:
     def go(self, coro):
         t = asyncio.ensure_future(self.safely(coro))
         self.jobs.add(t)
-        t.add_done_callback(self.jobs.discard)
+        t.add_done_callback(self.job_finished)
+
+    def job_finished(self, task):
+        self.jobs.discard(task)
+        if self.jobs or not self.experimental or not self.dreams.due or task.cancelled():
+            return
+        # Wait for the whole conversation, including mentions and /talk, to drain.
+        size = get_app().output.get_size()
+        if not figures.box(size.columns, size.rows)[0]:
+            self.dreams.due.clear()
+            return
+        for key in self.agents:
+            if key in self.dreams.due:
+                self.go(self.draw(key, self.dream_theme, self.drawing, refresh=True))
 
     def header(self):
         if LOOK["banner"]:
@@ -922,16 +968,20 @@ class Room:
         root = FloatContainer(HSplit([top, Window(self.screen), below, editor, bar]), floats=[
             Float(xcursor=True, ycursor=True, content=CompletionsMenu(max_height=6))])
         layout = Layout(root, focused_element=editor)
-        app = Application(layout=layout, key_bindings=keys, full_screen=True, mouse_support=True, refresh_interval=0.2,
+        app = Application(layout=layout, key_bindings=keys, full_screen=True, mouse_support=True,
                           style=Style.from_dict({"bottom-toolbar": f"noreverse {LOOK['text']} bg:{LOOK['bar']}"}))
         return app
 
     async def run(self):
         app = self.application()
+        async def refresh_screen():
+            while True:
+                await asyncio.sleep(0.1 if self.experimental else 0.2)
+                app.invalidate()
         self.header()
         self.go(self.hello())
         try:
-            await app.run_async()
+            await app.run_async(pre_run=lambda: app.create_background_task(refresh_screen()))
         finally:
             for k in self.stops:
                 self.stops[k] += 1

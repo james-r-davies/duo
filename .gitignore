@@ -28,6 +28,7 @@
 !/tests/
 /tests/*
 !/tests/test_duo.py
+!/tests/test_figures.py
 !/.githooks/
 /.githooks/*
 !/.githooks/pre-commit

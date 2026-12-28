@@ -128,10 +128,40 @@ smaller one still requests both drawings and uses tokens. Enlarge it to
 reveal the boxes without asking again.
 
 An agent that's busy drawing may skip replying to a message you send then.
-Each drawing can have 2–15 frames, up to 24 columns by 10 rows each.
-Figures can bob, pace, climb, wander or stay in place. Duo plays the
-animation locally without using more tokens and speeds it up when the
-agent is working. The drawings stay out of the chat and its saved transcript.
+Each drawing can have 2–24 frames, up to 24 columns by 10 rows each.
+Figures can bob, pace, climb, wander or stay in place. The drawings stay out
+of the chat and its saved transcript.
+
+### Like watching them dream
+
+Each agent draws a creature with habits: a resting loop, things it does now
+and then, and something rare. Duo picks among them at random, so it never
+quite repeats. It plays them like a dream: stills dissolve into each other
+cell by cell, the colour slowly breathes, faint specks drift up around it, it
+leaves a brief afterimage when it moves, and a new drawing forms out of the
+old one. Shading (`░▒▓█` and braille) is drawn in darker and lighter tones of
+its colour. All of this is local and uses no tokens. It gets livelier while
+the agent is working.
+
+The models don't dream, and nothing runs while the room is quiet. What they
+carry is the session: each drawing is asked to grow loosely out of the recent
+work, the way a dream reshapes a day, with no words, names or paths in it.
+
+**When it changes.** Each agent gets an occasional dream check, on its own
+schedule: after 25 of its own replies (`[PASS]` doesn't count), when you come
+back after 8 hours away, or when it ends a reply with `[DREAM]` because
+something struck it (at most once in 10 replies; the tag is hidden). A check
+can be answered `KEEP`, which costs very little, or with a new drawing. A
+failed or interrupted check leaves the old drawing in place.
+
+**Private memory.** Each drawing carries a one-line note on what it grew out
+of. Duo keeps each agent's last 24 in `~/duo-chats/dreams/`, one file per
+agent, and shows an agent its own last 6 when it draws again, so an old dream
+can come back changed. Neither agent sees the other's. The files are
+readable only by your account, and duo refuses to write them anywhere inside
+a git repo, so they can never be committed. Delete the folder to let them forget.
+
+Tests: `.venv/bin/python tests/test_figures.py`
 
 ## What may go in this repo
 Keep source, rules, skills, tests and documentation here. The three reviewed
