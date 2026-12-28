@@ -325,12 +325,16 @@ class GPT(Agent):
         if method == "item/fileChange/requestApproval":
             ch = self.changes.get(p["itemId"], [])
             paths = [c["path"] for c in ch]
+            deletes = []
             for c in ch:
                 k = c.get("kind")
+                if (k.get("type") if isinstance(k, dict) else k) not in ("add", "update"):
+                    deletes.append(c["path"])  # anything unfamiliar counts as a delete, so it gets asked about
                 if isinstance(k, dict) and k.get("move_path"):
                     paths.append(k["move_path"])
             detail = "\n".join(c.get("diff", "") for c in ch)
-            ok, _ = await self.approve(self, dict(kind="edit", paths=paths, detail=detail, tool="edit"))
+            ok, _ = await self.approve(self, dict(kind="edit", paths=paths, deletes=deletes, detail=detail,
+                                                  tool="edit"))
             out = {"result": {"decision": "accept" if ok else "decline"}}
         elif method == "item/commandExecution/requestApproval":
             net = p.get("networkApprovalContext")

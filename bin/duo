@@ -1,2 +1,7 @@
 #!/bin/sh
-exec "$HOME/duo/.venv/bin/python" "$HOME/duo/duo.py" "$@"
+root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd) || exit 1
+if [ ! -x "$root/.venv/bin/python" ]; then
+    echo "Create .venv in $root first. See README.md for setup." >&2
+    exit 1
+fi
+exec "$root/.venv/bin/python" "$root/duo.py" "$@"

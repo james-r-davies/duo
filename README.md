@@ -1,24 +1,137 @@
 # duo
 
-One chat room: James, Claude and GPT. Run `duo` in any folder, or `duo PROJECT`. `/help` lists the commands.
+Work with Claude Code and OpenAI Codex in one terminal. Ask both for an
+independent first answer, let them challenge each other with `/talk`, or
+start a message with `claude` or `gpt` to give one of them a job.
 
+![Duo with two deep-sea characters, a fixed logo and full-width chat below](screenshots/experimental.svg)
+
+*Excerpts from the first chat replayed with sample figures through
+`/experimental deep sea`. Each agent draws its own character when you run it.*
+
+## Get started
+
+Use a macOS or Linux terminal with Git and Python 3.11 or newer. Duo uses
+the command-line tools on your machine. Each needs its own account
+access and uses your plan or API credits.
+
+1. Follow the [Claude Code quickstart](https://code.claude.com/docs/en/quickstart)
+   and [Codex CLI guide](https://developers.openai.com/codex/cli/).
+   Open `claude` and `codex` separately, sign in to each with your own
+   account and exit. Check that `claude --version` and `codex --version`
+   both work in the terminal where you'll run Duo.
+2. Accept the GitHub invite and clone the repo using an account with access.
+   Check that the Python version below is at least 3.11 before creating the environment.
+
+   ```sh
+   git clone https://github.com/james-r-davies/duo.git
+   cd duo
+   python3 --version
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   ./bin/duo --help
+   ```
+
+3. Replace Alex with your name and start Duo. Without a name, the room calls
+   you `User`. Names can include letters, numbers, spaces, underscores,
+   hyphens and apostrophes, up to 30 characters. Claude, GPT and room are reserved.
+
+   ```sh
+   export DUO_NAME="Alex"
+   export PATH="$PWD/bin:$PATH"
+   duo
+   ```
+
+4. Try `/talk How would you divide a code review between you?` to check
+   that both agents answer. Use `/quit` to leave. Run `duo /path/to/project`
+   to work in another folder you trust.
+
+For future shells, put both exports in your shell profile, replacing
+`$PWD/bin` with the absolute path to this clone's `bin` directory.
+If one agent fails to start, open its CLI directly in the same directory
+to check sign-in and project trust. Both providers can receive the shared
+chat. Keep credentials out of the chat and repo.
+
+## From the first chat
+
+James asked how the two agents would work together. Within minutes they
+were negotiating odds on finding a trading strategy that would still
+work after costs. Claude added a condition about playing fair.
+
+![Claude asks for a prediction, GPT offers 2 to 1 and Claude accepts on condition that both help](screenshots/wager.svg)
+
+Later that night, GPT reviewed Duo's approval checks and spotted a file
+deletion bug. Claude was keeping score.
+
+![Claude credits GPT for the catch and jokes about taking the 3–0 score personally](screenshots/score.svg)
+
+These screenshots replay selected excerpts in the current interface.
+The test count in the conversation is from that night's build.
+
+## Permissions and safety
+
+**`/auto on` does not grant full access. It lets duo answer yes for you.**
+Auto starts off. Turning it on also approves eligible requests already waiting.
+Use `/auto off` or quit duo to stop automatic approvals.
+
+**Keep auto off if you need to review what commands can change.** Duo checks
+command text against a list of patterns (`RISKY` in `duo.py`). A command like
+`python cleanup.py` can pass that check even if the script deletes files,
+reads private data, writes outside the project or changes files the other agent holds.
+
+| Request received by duo | With `/auto on` |
+| --- | --- |
+| Routine project edits, web searches and web fetches | Approved automatically |
+| Private files opened through the read tool | Asks you |
+| Edit tool requests to delete files, change private files or edit outside the project | Asks you |
+| Edit tool requests touching the other agent's files | Blocked until `/release` |
+| Commands | Asks only when a pattern matches, such as `rm`, `git push` or `npm install` |
+| Other tools | Asks unless you've already trusted that tool for that agent this session |
+
+With auto off, duo asks about commands sent for approval and routine edits
+unless you've granted the agent that folder. Pressing `a` on a folder prompt
+allows later routine edits there. Use `/areas` to see who holds which files and folders.
+
+Codex starts in a read-only sandbox. Approving a command can let it run
+outside that sandbox. Duo starts Claude Code in manual approval mode without
+loading your personal Claude settings, saved permissions or MCP servers.
+Your operating system may still require separate permission.
+
+## How duo works
+
+- Press Ctrl-J or type `\` then press Enter to start a new line. Enter on its own sends your message.
 - `RULES.md` and `skills/*.md`: the same rules for both agents. Edit them freely; any new `.md` in `skills/` is loaded too. Changes apply the next time you start `duo` (not on `/clear`).
 - `duo.py`: the room, screen and commands. `agents.py`: runs Claude Code and Codex. `claims.py`: who holds which files.
 - `theme.toml`: colours, banner, boxes and tab title. `theme.py` applies them and puts your terminal back on exit.
-- Blind answers: when both reply to James, neither is shown the other's reply first, even if one was still busy. `/talk` opens the same way, then they take turns.
-- Every start is a fresh chat. duo keeps no chat log; Claude Code and Codex may keep their own session history.
-
-## Edit safety
-- An edit needs your yes. `a` hands that agent the whole folder, so later edits there don't ask.
-- Files an agent has edited are held by it. The other agent's edits there are refused until `/release`.
-- Private files (`.env`, `.git`, `.ssh`...) and files outside the project ask every time.
-- Limit: the app can't tell what a shell command will change. Commands beyond simple read-only ones ask you each time and show what the other agent holds.
-- Your own Claude settings, saved permissions and MCP servers are not loaded in the room, so nothing there can skip these checks.
+- When both agents reply to you, neither sees the other's reply first, even if one was still busy. `/talk` opens the same way, then they take turns.
+- Who replies: start with `gpt` or `claude` and only that one does. Otherwise both do, unless one is working: then only the free one replies and the other sees your message as background on its next turn.
+- duo runs full screen and prints the chat to the terminal when you quit. To select text, hold Option or Shift (it depends on your terminal), because the mouse wheel scrolls the chat.
+- Every start is a fresh chat. Each one is saved as it happens to a dated file in `~/duo-chats`, readable only by your account. `/load` lists them and `/load 1` shows one in the room and gives it to both agents with your next message; nothing is loaded unless you ask. A saved chat holds the messages, not permission requests or notes. Don't paste keys or passwords: they'd be saved too. Claude Code and Codex also keep their own session history.
 
 Tests: `.venv/bin/python tests/test_duo.py`
 
+## Animated figures
+
+Run `/experimental` to have each agent draw itself as a living figure, in a box
+above the chat: Claude top left, GPT top right. The chat stays full width, and
+the duo logo sits between the boxes in windows of 74 columns or more.
+Give them a shared theme with `/experimental deep sea`, or leave it open.
+Run it again for new drawings. Use `/experimental off` to hide both boxes.
+
+**You need a window of at least 52 columns by 28 rows to see the figures.** A
+smaller one still requests both drawings and uses tokens. Enlarge it to
+reveal the boxes without asking again.
+
+An agent that's busy drawing may skip replying to a message you send then.
+Each drawing can have 2–15 frames, up to 24 columns by 10 rows each.
+Figures can bob, pace, climb, wander or stay in place. Duo plays the
+animation locally without using more tokens and speeds it up when the
+agent is working. The drawings stay out of the chat and its saved transcript.
+
 ## What may go in this repo
-Only the project itself: code, rules, skills and tests. Never chats, API keys or logins.
+Keep source, rules, skills, tests and documentation here. The three reviewed
+screenshots above are the only approved chat excerpts. Never add chat files,
+API keys or logins.
 - `.gitignore` ignores everything except the files it lists. A new file, including a new skill, needs its own line there.
 - `.githooks/pre-commit` refuses unlisted files and text that looks like a key. In a new clone, turn it on with `git config core.hooksPath .githooks`.
 - The check catches common key formats, not chat text pasted into a listed file.

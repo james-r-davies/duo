@@ -3,11 +3,17 @@
 /*
 !/.gitignore
 !/README.md
+!/screenshots/
+/screenshots/*
+!/screenshots/wager.svg
+!/screenshots/score.svg
+!/screenshots/experimental.svg
 !/RULES.md
 !/requirements.txt
 !/duo.py
 !/agents.py
 !/claims.py
+!/figures.py
 !/theme.py
 !/theme.toml
 !/bin/
