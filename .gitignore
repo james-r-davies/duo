@@ -13,6 +13,7 @@
 !/requirements.txt
 !/duo.py
 !/agents.py
+!/room_memory.py
 !/claims.py
 !/figures.py
 !/theme.py
@@ -28,6 +29,7 @@
 !/tests/
 /tests/*
 !/tests/test_duo.py
+!/tests/test_room_memory.py
 !/tests/test_figures.py
 !/.githooks/
 /.githooks/*

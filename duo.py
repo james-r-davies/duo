@@ -39,6 +39,7 @@ from rich.text import Text
 from rich.theme import Theme
 
 import figures
+import room_memory
 import theme
 from agents import GPT, AgentError, Claude
 from claims import Claims, grantable, inside, norm, sensitive
@@ -80,6 +81,8 @@ new line           Ctrl-J, or type \\ then Enter   (Option-Enter and Shift-Enter
 /auto on           say yes for you until you close duo   (or: /auto off). Still asks about deleting,
                    pushing, installing, private files and edits outside the project
 /activity          everything /auto has said yes to, in full   (the chat shows one summary line per turn)
+/memory            observation status. View or undo user, team, gpt or claude
+                   /memory observe shared [discuss] uses both providers. /memory off pauses all
 /experimental      each draws an animated figure above the chat  (or: /experimental animal, /experimental off).
                    Playback is local. Occasional redraw checks use tokens. Needs a window of 52 by 28 or more
 /stop              stop them both   (or Ctrl-C, or just one: /stop gpt)
@@ -90,7 +93,7 @@ PgUp / PgDn        scroll chat   (also the mouse wheel, or Ctrl-B / Ctrl-F)
 ACTIONS = {"command": ("command", "commands"), "edit": ("edit", "edits"),  # what /auto can say yes to
            "WebSearch": ("search", "searches"), "WebFetch": ("web page", "web pages")}
 COMMANDS = ["/talk", "/turns", "/models", "/model", "/project", "/areas", "/release", "/auto", "/activity", "/stop",
-            "/experimental", "/load", "/clear", "/help", "/quit", "@claude", "@gpt"]
+            "/memory", "/experimental", "/load", "/clear", "/help", "/quit", "@claude", "@gpt"]
 LOAD_LIMIT = 100_000  # characters of a loaded chat the agents are given; James always sees all of it
 # Commands /auto still asks about. A best effort: a script can delete things without saying so here.
 RISKY = re.compile(r"""
@@ -307,6 +310,9 @@ class Room:
         self.dream_theme = ""
         self.dreams = figures.Schedule(self.agents)
         self.redrawing = set()
+        self.memory = room_memory.Trial(PERSON, chats)
+        self.observation = None
+        self.private_views = []
 
     # ---- screen
 
@@ -414,6 +420,9 @@ class Room:
                 if grantable(f) and not self.claims.conflict(agent.name, f):
                     folder = f
         elif kind == "command":
+            if re.search(r"duo\.private\.|\bsecurity\s+(?:find-generic-password|dump-keychain)|"
+                         rf"--backfill[ =]+{self.other(key)}\b", r["detail"], re.I):
+                return False, "Private notebook access is reserved for the user in /memory."
             title = f"{agent.name} wants to run a command in {short(r.get('cwd') or agent.cwd)}"
             risk = RISKY.search(r["detail"])
             always = bool(risk)
@@ -849,6 +858,18 @@ class Room:
                 return self.note("Use: /auto on  or  /auto off")
             self.note("auto is on. It still asks about deleting, pushing, installing, private files and edits outside "
                       "the project, but can't see what a script does inside." if self.auto else "auto is off")
+        elif cmd == "/memory":
+            try:
+                result = await self.memory.command(arg)
+                if self.memory.notebook(arg.lower().strip()) in room_memory.AGENTS + room_memory.SHARED:
+                    # Never add a private view to log, save(), or exit scrollback.
+                    view = Text(clean(result))
+                    self.private_views.append(view)
+                    self.show(view)
+                else:
+                    self.note(result)
+            except Exception:
+                self.note("Memory unavailable. Check the shared files or private Keychain access.")
         elif cmd == "/experimental":
             await self.experiment(arg)
         elif cmd == "/load":
@@ -856,6 +877,9 @@ class Room:
         elif cmd == "/clear":
             self.dreams.reset()
             await self.restart(self.agents)
+            await self.finish_memory()
+            self.memory = room_memory.Trial(PERSON, self.chats)
+            self.private_views.clear()
             self.log.clear()
             self.file, self.saved = None, 0  # the old chat's file stays; this starts a new one
             self.trusted.clear()
@@ -932,6 +956,8 @@ class Room:
 
     def job_finished(self, task):
         self.jobs.discard(task)
+        if not self.jobs:
+            self.memory.last = time.monotonic()
         if self.jobs or not self.experimental or not self.dreams.due or task.cancelled():
             return
         # Wait for the whole conversation, including mentions and /talk, to drain.
@@ -971,6 +997,14 @@ class Room:
     def line(self, text):
         """One line from James. Returns False to leave."""
         low = text.lower()
+        # Check elapsed idle time only on return. Take the snapshot before
+        # including the next request. Quit and clear use finish_memory().
+        command = low.split(maxsplit=1)[0] if low.strip() else ""
+        if (command not in ("", "/memory", "/quit", "/exit", "/clear", "/stop")
+                and not self.jobs and not self.asks and self.observation is None
+                and self.memory.ready(self.log)):
+            self.observation = asyncio.create_task(self.memory.once(list(self.log), self.note))
+        self.memory.last = time.monotonic()
         if self.asks and low in ("y", "yes", "n", "no", "a", "v"):
             q = self.asks[0]
             if low == "v":
@@ -1080,6 +1114,19 @@ class Room:
                           style=Style.from_dict({"bottom-toolbar": f"noreverse {LOOK['text']} bg:{LOOK['bar']}"}))
         return app
 
+    async def finish_memory(self):
+        if self.observation:
+            await self.observation
+            self.observation = None
+        if self.memory.ready(self.log, closing=True):
+            await self.memory.once(list(self.log), self.note)
+
+    def hide_private_views(self):
+        for view in self.private_views:
+            view.plain = ""
+        self.private_views.clear()
+        self.screen.cache.clear()
+
     async def run(self):
         app = self.application()
         async def refresh_screen():
@@ -1094,6 +1141,11 @@ class Room:
             for k in self.stops:
                 self.stops[k] += 1
             self.experimental = False  # the printed chat has no boxes, so its own logo comes back
+            if not self.jobs:
+                await self.finish_memory()
+            elif self.observation:
+                await self.observation
+            self.hide_private_views()
             self.screen.width = max(1, app.output.get_size().columns)
             self.screen.cache.clear()
             for i in range(len(self.screen.items)):  # full screen mode vanishes on exit, so leave the chat behind

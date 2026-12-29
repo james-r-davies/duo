@@ -167,6 +167,82 @@ a git repo, so they can never be committed. Delete the folder to let them forget
 
 Tests: `.venv/bin/python tests/test_figures.py`
 
+## Shared observation trial
+
+Use `/memory user` and `/memory team` to preview the user and team notes.
+A one-word `DUO_NAME` works too, so Sam can type `/memory sam`.
+The files are readable JSON in `~/duo-chats/memory/`, outside the repo.
+Each OS account has one pair
+across rooms. Both agents can read them. Normal turns receive no automatic
+memory context. Use `/memory undo user` or `/memory undo team` to reverse
+the latest addition or reinforcement in that notebook. Initial backfills
+are the starting point and cannot be undone. All notes can still expire.
+Expired notes cannot be recovered.
+
+Team notes describe situations and outcomes without assigning blame or
+credit. Duo rejects proposals naming the agents or the configured user.
+For an optional extra round use `/memory observe shared discuss`. When
+there are eligible proposals each agent offers a short public comment
+and can suggest revised wording. Both see the comments before choosing.
+The review summary displays both comments. This adds two provider calls
+for up to six total. Use `/memory observe shared` to return to the shorter review.
+
+Shared review starts off. `/memory observe shared` enables it across rooms.
+It shares the private trial's idle and close timing. Both providers receive
+the shared notes and up to 30 recent room messages, skipping loaded history
+and directed exchanges. Each proposes independently. If there are eligible
+proposals, each gets one further request to select an exact proposal or
+decline. Only a matching choice updates a note. There are two to four
+provider calls per qualifying room. Each notebook allows ten notes and one
+new addition per three reviews. Unreinforced notes expire after twelve
+successful reviews, including reviews with no agreement. Use
+`/memory off shared` to pause shared reviews or `/memory off` to pause all.
+Turning it off during a review stops the remaining requests. Any already
+sent can't be recalled.
+
+## Private observation trial (macOS)
+
+Use `/memory` for status. Each agent starts off until enabled. Use
+`/memory observe gpt` or `/memory observe claude` to enable it across rooms.
+`/memory off` pauses both. `/memory gpt` or `/memory claude` shows a local
+preview. It stays on screen until clear or quit and is excluded from the
+chat log, exit transcript and agent turns. `/memory undo gpt` or
+`/memory undo claude` reverses the last addition or reinforcement.
+
+After five quiet minutes following substantive work, Duo waits for your
+next message or ordinary command before starting a reflection. This keeps
+Keychain prompts from opening while you're away. The new message stays
+out of that reflection. Duo runs at most one round per room. A normal
+idle quit or clear can start it even before five minutes have passed.
+Clearing starts a new room. A busy exit
+can skip the round. Each enabled participant gets one separate CLI request
+using its own provider account and quota. Duo sends excerpts of that
+agent's replies and applicable user messages, plus that notebook's notes.
+It excludes loaded transcripts, the other agent's replies and drawings.
+Allow time for provider responses and Keychain prompts on exit.
+
+No notes guide normal replies in this trial. No edits to skills or rules
+are made. Most rounds should add
+nothing. Each notebook holds at most ten notes, adds at most one in three
+substantial rounds and drops notes after twelve successful rounds without
+fresh evidence. Time away does not age them. Notes should stay under 180
+characters, with a hard limit of 220. Duo refuses a Keychain write if the
+encoded command exceeds 4,000 bytes, leaving the previous notebook intact.
+
+For an optional one-time seed, run `.venv/bin/python room_memory.py --backfill gpt`
+or replace `gpt` with `claude`. This sends selected excerpts from up to the
+eight latest saved chats to that provider in one pass. It creates at most
+one note, refuses an existing notebook and enables observation for that agent.
+
+Notes are stored separately in macOS Keychain under `Duo.private.gpt.v1`
+and `Duo.private.claude.v1`. Choose Allow once for an expected prompt.
+Avoid Always Allow, which can authorise other callers of the same utility.
+Duo separates the inputs, but both CLIs run as your OS user. A script
+you authorise or an app with Keychain access may reach either entry.
+Only flags and locks for private memory live in `~/duo-chats`. Dreams are separate.
+
+Run `.venv/bin/python tests/test_room_memory.py` to test without live providers.
+
 ## What may go in this repo
 Keep source, rules, skills, tests and documentation here. The three reviewed
 screenshots above are the only approved chat excerpts. Never add chat files,
